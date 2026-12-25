@@ -454,8 +454,17 @@ class TestRestoreValidationAndReversibility(unittest.TestCase):
                 m_ps.assert_not_called()
 
     def test_windows_defaults_table_and_confirmed_fallback_without_backup(self):
-        # Every known registry spec has an explicit Windows default; all Policies keys delete
+        # AcceptedPrivacyPolicy must NOT be in Windows defaults (left untouched without backup)
+        consent_norm = (
+            r"hkcu\software\microsoft\personalization\settings",
+            "acceptedprivacypolicy",
+        )
+        self.assertNotIn(consent_norm, app_main.WINDOWS_DEFAULT_REGISTRY)
+
+        # Every other known registry spec has an explicit Windows default; all Policies keys delete
         for norm, (ckey, _cval, _allowed) in app_main.KNOWN_REGISTRY_SPECS.items():
+            if norm == consent_norm:
+                continue
             self.assertIn(norm, app_main.WINDOWS_DEFAULT_REGISTRY, f"Missing Windows default for {norm}")
             if "\\policies\\" in f"\\{ckey.lower()}\\":
                 self.assertEqual(app_main.WINDOWS_DEFAULT_REGISTRY[norm], {"exists": False})
@@ -469,6 +478,17 @@ class TestRestoreValidationAndReversibility(unittest.TestCase):
             sid = "S-1-5-21-1-2-3-1001"
             with mock.patch.object(app_main, "get_known_program_data", return_value=root), \
                  mock.patch.object(app_main, "get_current_user_sid", return_value=sid):
+                # Without backup, AcceptedPrivacyPolicy is NEVER touched even with use_windows_defaults=True
+                with mock.patch.object(app_main, "apply_registry_value") as m_add, \
+                     mock.patch.object(app_main, "delete_registry_value") as m_del:
+                    act, _ = app_main.restore_registry_from_backup(
+                        r"HKCU\SOFTWARE\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy",
+                        use_windows_defaults=True,
+                    )
+                    self.assertEqual(act, "no_backup")
+                    m_add.assert_not_called()
+                    m_del.assert_not_called()
+
                 # Without confirmation flag, restore skips and NEVER creates ProgramData\WinExhale
                 act, _ = app_main.restore_registry_from_backup(
                     r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry",

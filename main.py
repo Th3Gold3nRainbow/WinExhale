@@ -1256,7 +1256,8 @@ def _build_windows_default_registry():
       * AdvertisingInfo\\Enabled = 1 (DWORD)
       * Windows Error Reporting\\Disabled = 0 (DWORD)
       * Windows Error Reporting\\DontShowUI = 0 (DWORD)
-      * Personalization\\Settings\\AcceptedPrivacyPolicy = 1 (DWORD)
+      (Personalization\\Settings\\AcceptedPrivacyPolicy is intentionally omitted:
+      without a user backup, it is left untouched.)
     """
     defaults = {}
     # 1. Privacy non-policy explicit defaults
@@ -1269,9 +1270,6 @@ def _build_windows_default_registry():
         ),
         (r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting", "DontShowUI"): (
             {"exists": True, "type": "REG_DWORD", "data": 0}
-        ),
-        (r"HKCU\SOFTWARE\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy"): (
-            {"exists": True, "type": "REG_DWORD", "data": 1}
         ),
     }
     for (k, v), state in privacy_non_policy.items():
