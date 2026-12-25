@@ -1,9 +1,24 @@
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+static BASE_TEMP: OnceLock<PathBuf> = OnceLock::new();
+
+/// Create an isolated TempDir rooted in the process's initial temp directory so
+/// parallel tests that temporarily spoof `TEMP`/`TMP` can never hijack or delete
+/// another test's `TempDir`.
+fn isolated_tempdir() -> TempDir {
+    let base = BASE_TEMP.get_or_init(|| {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::temp_dir()
+    });
+    tempfile::tempdir_in(base).unwrap()
+}
 
 use winexhale_core::cleaner::{
     clean_directory_with, get_junk_temp_targets, is_excluded_clean_dir, scan_directory_with,
@@ -41,7 +56,7 @@ fn set_file_mtime_old(path: &Path, hours_ago: u64) {
 
 #[test]
 fn test_junction_target_remains_intact_on_scan_and_clean() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let root = tmp.path().join("temp_root");
     let witness_dir = tmp.path().join("witness_target");
     fs::create_dir_all(&root).unwrap();
@@ -77,7 +92,7 @@ fn test_junction_target_remains_intact_on_scan_and_clean() {
 
 #[test]
 fn test_excludes_mei_dirs_and_explicit_meipass() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let root = tmp.path().join("fake_temp");
     let mei = root.join("_MEI987654");
     let meipass = root.join("custom_runtime_dir");
@@ -112,7 +127,7 @@ fn test_excludes_mei_dirs_and_explicit_meipass() {
 
 #[test]
 fn test_temp_files_younger_than_24h_are_kept() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let root = tmp.path().join("temp_age");
     fs::create_dir_all(&root).unwrap();
 
@@ -133,13 +148,14 @@ fn test_temp_files_younger_than_24h_are_kept() {
 
 #[test]
 fn test_falsified_temp_env_is_ignored_by_temp_targets() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let witness_dir = tmp.path().join("fake_temp_env");
     fs::create_dir_all(&witness_dir).unwrap();
     let witness_file = witness_dir.join("witness.txt");
     fs::write(&witness_file, b"keep_me").unwrap();
     set_file_mtime_old(&witness_file, 72);
 
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let orig_temp = std::env::var_os("TEMP");
     let orig_tmp = std::env::var_os("TMP");
     unsafe {
@@ -171,7 +187,8 @@ fn test_falsified_temp_env_is_ignored_by_temp_targets() {
 
 #[test]
 fn test_get_windows_dir_and_system_exe_ignore_falsified_systemroot() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let orig = std::env::var_os("SystemRoot");
     unsafe {
         std::env::set_var("SystemRoot", tmp.path());
@@ -198,7 +215,7 @@ fn test_get_windows_dir_and_system_exe_ignore_falsified_systemroot() {
 
 #[test]
 fn test_resolve_winget_uses_known_folder_only_and_ignores_path() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let fake_path_dir = tmp.path().join("evil_path");
     fs::create_dir_all(&fake_path_dir).unwrap();
     fs::write(fake_path_dir.join("winget.exe"), b"evil").unwrap();
@@ -228,6 +245,7 @@ fn test_ps_quote_doubles_ascii_and_unicode_single_quotes() {
 
 #[test]
 fn test_real_powershell_tokenizer_treats_ascii_and_u2019_payloads_as_single_literal() {
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     for payload in [
         "Wi-Fi'; calc.exe; 'x",
         "Wi-Fi\u{2019}; Start-Process calc.exe; \u{2019}x",
@@ -262,7 +280,7 @@ fn test_real_powershell_tokenizer_treats_ascii_and_u2019_payloads_as_single_lite
 
 #[test]
 fn test_malicious_startup_backup_json_rejected_and_no_overwrite() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let startup = tmp.path().join("Startup");
     let appdata = tmp.path().join("WinExhale");
     let backup = appdata.join("StartupBackup");
@@ -322,7 +340,7 @@ fn test_malicious_startup_backup_json_rejected_and_no_overwrite() {
 
 #[test]
 fn test_startup_refuses_real_ntfs_junctions_on_startup_backup_or_appdata() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let real_target = tmp.path().join("real_target");
     fs::create_dir_all(&real_target).unwrap();
     fs::write(real_target.join("app.lnk"), b"data").unwrap();
@@ -380,7 +398,7 @@ fn test_startup_refuses_real_ntfs_junctions_on_startup_backup_or_appdata() {
 
 #[test]
 fn test_startup_folder_disable_and_reenable_roundtrip() {
-    let tmp = TempDir::new().unwrap();
+    let tmp = isolated_tempdir();
     let startup = tmp.path().join("Startup");
     let appdata = tmp.path().join("WinExhale");
     let backup = appdata.join("StartupBackup");
