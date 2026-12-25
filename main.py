@@ -398,7 +398,10 @@ def is_msi_service_running():
         if handle:
             kernel32.CloseHandle(handle)
             return True
-        if ctypes.get_last_error() == 5:  # ERROR_ACCESS_DENIED -> mutex exists
+        err = ctypes.get_last_error()
+        if err == 2:  # ERROR_FILE_NOT_FOUND -> mutex absent, no MSI transaction running
+            return False
+        if err == 5:  # ERROR_ACCESS_DENIED -> mutex exists
             return True
     except Exception:
         pass

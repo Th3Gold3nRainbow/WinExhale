@@ -408,6 +408,15 @@ class TestSubprocessEncodingAndWinget(unittest.TestCase):
         )
         self.assertFalse(any(msg == app.t("log_apps_done") for msg, _ in app.logs))
 
+    def test_is_msi_service_running_returns_false_on_error_2_without_querying_msiserver(self):
+        fake_k32 = mock.Mock()
+        fake_k32.OpenMutexW.return_value = 0
+        with mock.patch.object(app_main.ctypes, "WinDLL", return_value=fake_k32), \
+             mock.patch.object(app_main.ctypes, "get_last_error", return_value=2), \
+             mock.patch.object(app_main, "run_powershell") as m_ps:
+            self.assertFalse(app_main.is_msi_service_running())
+            m_ps.assert_not_called()
+
     def test_winget_already_installed_detection(self):
         self.assertTrue(app_main.is_winget_already_installed(-1978335189, []))
         self.assertTrue(app_main.is_winget_already_installed(0x8A15002B, []))
