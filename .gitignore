@@ -8,6 +8,7 @@
 /installer_output/
 /release_artifacts/
 /SHA256SUMS.txt
+/RELEASE_NOTES.md
 
 # Legacy Python local leftovers (if switching from legacy/v1-python)
 __pycache__/

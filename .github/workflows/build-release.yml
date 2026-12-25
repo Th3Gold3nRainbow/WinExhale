@@ -149,12 +149,40 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
 
+      - name: Prepare Release Notes from CHANGELOG.md & SHA-256
+        shell: pwsh
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          $notes = @()
+          if (Test-Path "CHANGELOG.md") {
+            $raw = Get-Content -Raw -Encoding utf8 "CHANGELOG.md"
+            $verEsc = [regex]::Escape($env:APP_VERSION)
+            if ($raw -match "(?ms)^##\s+\[$verEsc\][^\r\n]*\r?\n(.*?)(?=^##\s+\[|\z)") {
+              $notes += $Matches[1].Trim()
+            }
+          }
+          if ($notes.Count -eq 0) {
+            $notes += "## WinExhale $($env:RELEASE_TAG)"
+            $notes += ""
+            $notes += "Native Rust + Tauri 2 build for Windows 10/11 (x64)."
+          }
+          $notes += ""
+          $notes += "### SHA-256 Checksums"
+          $notes += '```text'
+          $notes += (Get-Content -Raw "SHA256SUMS.txt").Trim()
+          $notes += '```'
+          ($notes -join "`n") | Set-Content -Path "RELEASE_NOTES.md" -Encoding utf8
+
       - name: Create GitHub Release & Upload Assets
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           name: WinExhale ${{ steps.meta.outputs.release_tag }}
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
           draft: false
           prerelease: false
