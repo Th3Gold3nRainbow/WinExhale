@@ -24,9 +24,10 @@ def report(text):
 def run():
     import main as m
     m.ctk.set_appearance_mode("dark")
-    m.ctk.set_default_color_theme("dark-blue")
+    _theme_path = m.find_resource("winexhale_theme.json") or "winexhale_theme.json"
+    m.ctk.set_default_color_theme(_theme_path)
     app = m.WinExhaleApp()
-    state = {"stage": "constructed"}
+    state = {"stage": "constructed", "title": app.title()}
 
     def pick():
         state["stage"] = "picked"
@@ -36,11 +37,11 @@ def run():
         state["stage"] = "closing"
         app.destroy()
 
-    app.after(3000, pick)
-    app.after(7000, finish)
+    app.after(1000, pick)
+    app.after(3000, finish)
     app.mainloop()
     startup_items = m.scan_startup_items()           # startup manager logic works frozen
-    return (f"OK stage={state['stage']} lang={app.lang} "
+    return (f"OK stage={state['stage']} title='{state['title']}' lang={app.lang} "
             f"header={getattr(app, 'header', None) is not None} "
             f"bloat_items={len(getattr(app, '_debloat_vars', None) or [])} "
             f"startup_items={len(startup_items)} "

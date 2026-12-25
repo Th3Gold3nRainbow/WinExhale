@@ -1,12 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
+# WinExhale v1.3.1 — PyInstaller Standalone Executable Specification
 
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('app_logo.png', '.'), ('app_icon.ico', '.')],
-    hiddenimports=[],
+    datas=[('app_logo.png', '.'), ('app_icon.ico', '.'), ('winexhale_theme.json', '.')],
+    hiddenimports=['pywinstyles'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

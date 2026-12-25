@@ -1,5 +1,5 @@
 """
-WinExhale — Windows Debloater, Privacy & Performance Suite (v1.3.0)
+WinExhale — Windows Debloater, Privacy & Performance Suite (v1.3.1)
 
 Features
   * English / French UI, chosen on first launch, stored in winexhale_config.json
@@ -37,6 +37,25 @@ from datetime import datetime
 
 import customtkinter as ctk
 
+
+class CyberButton(ctk.CTkButton):
+    def __init__(self, *args, btn_type="primary", **kwargs):
+        if btn_type == "primary":
+            kwargs.update({"fg_color": "#6366f1", "hover_color": "#7c3aed", "text_color": "#ffffff", "corner_radius": 8})
+            if "font" not in kwargs:
+                kwargs["font"] = ctk.CTkFont(weight="bold")
+        elif btn_type == "nav":
+            kwargs.update({"fg_color": "#17122a", "hover_color": "#20193b", "text_color": "#cbd5e1", "border_width": 1, "border_color": "#2f254e", "corner_radius": 6})
+        elif btn_type == "danger":
+            kwargs.update({"fg_color": "#28101a", "hover_color": "#dc2626", "text_color": "#fecaca", "border_width": 1, "border_color": "#7f1d1d", "corner_radius": 8})
+        
+        super().__init__(*args, **kwargs)
+        
+        if btn_type == "danger":
+            self.bind("<Enter>", lambda e: self.configure(text_color="#ffffff"))
+            self.bind("<Leave>", lambda e: self.configure(text_color="#fecaca"))
+
+
 try:
     from PIL import Image
 except ImportError:          # logo is optional; the app still runs without Pillow
@@ -51,25 +70,26 @@ if getattr(sys, "frozen", False):
             setattr(sys, _name, open(os.devnull, "w"))
 
 APP_NAME = "WinExhale"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 # (Win32 drag declarations removed — widgets use pure-Tkinter coordinate drag)
 
 # ---------------------------------------------------------------- palette ---
-COL_BG = "#0B1220"
-COL_CARD = "#101B2D"
-COL_CARD_2 = "#16233A"
-COL_ACCENT = "#06B6D4"
-COL_ACCENT_HOVER = "#0891B2"
-COL_ACCENT_DARK = "#0E7490"
-COL_TEXT = "#E8F0FA"
-COL_TEXT_DIM = "#8FA3BF"
+COL_BG = "#08070d"
+COL_CARD = "#120e20"
+COL_CARD_2 = "#18132b"
+COL_BORDER = "#261e40"
+COL_ACCENT = "#6366f1"
+COL_ACCENT_HOVER = "#7c3aed"
+COL_ACCENT_DARK = "#4338ca"
+COL_TEXT = "#f8fafc"
+COL_TEXT_DIM = "#7e769c"
 COL_SUCCESS = "#34D399"
 COL_WARN = "#FBBF24"
 COL_ERROR = "#F87171"
 COL_DANGER = "#F87171"   # alias used by widget close-button hover
-COL_CONSOLE_BG = "#0A0F1B"
-COL_ON_ACCENT = "#052530"
+COL_CONSOLE_BG = "#1E1E1E"
+COL_ON_ACCENT = "#0F172A"
 
 FONT_FAMILY = "Segoe UI"
 FONT_MONO = "Consolas"
@@ -1059,6 +1079,21 @@ def set_dark_titlebar(window):
     except Exception:
         pass
 
+
+def apply_acrylic_effect(window):
+    """Apply native Windows 11 Acrylic / Mica blur transparency using pywinstyles."""
+    if os.name != "nt":
+        return
+    try:
+        window.update_idletasks()
+        import pywinstyles
+        try:
+            pywinstyles.apply_style(window, "dark")
+        except Exception:
+            pass
+    except Exception:
+        pass
+
 # ----------------------------------------------------------- Widgets ----
 
 class JunkCleanerWidget(ctk.CTkToplevel):
@@ -1070,11 +1105,10 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.configure(fg_color=COL_BG)
+        apply_acrylic_effect(self)
 
         self.junk_bytes = 0
         self.freed_bytes = 0
-        self._offset_x = 0
-        self._offset_y = 0
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -1089,10 +1123,9 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         self._scan_async()
 
     def _build_ui(self):
-        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0)
+        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
         header.pack(fill="x")
         header.bind("<ButtonPress-1>", self._start_move)
-        header.bind("<B1-Motion>", self._do_move)
 
         title_lbl = ctk.CTkLabel(
             header, text="🧹 " + self.app.t("widget_junk_title"), text_color=COL_ACCENT,
@@ -1100,12 +1133,10 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         )
         title_lbl.pack(side="left", padx=10)
         title_lbl.bind("<ButtonPress-1>", self._start_move)
-        title_lbl.bind("<B1-Motion>", self._do_move)
 
-        close_btn = ctk.CTkButton(
-            header, text="✕", width=24, height=24, fg_color="transparent",
+        close_btn = CyberButton(header, text="✕", width=24, height=24, fg_color="transparent",
             hover_color=COL_DANGER, text_color=COL_TEXT_DIM, command=self._on_close
-        )
+        , btn_type="primary")
         close_btn.pack(side="right", padx=4)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
@@ -1133,32 +1164,26 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         btn_row = ctk.CTkFrame(body, fg_color="transparent")
         btn_row.pack(fill="x", pady=(10, 0))
 
-        self.scan_btn = ctk.CTkButton(
-            btn_row, text="🔍 " + self.app.t("widget_scan"), fg_color="transparent", border_width=1,
+        self.scan_btn = CyberButton(btn_row, text="🔍 " + self.app.t("widget_scan"), fg_color="transparent", border_width=1,
             border_color=COL_ACCENT, text_color=COL_ACCENT, hover_color=COL_CARD,
             command=self._scan_async
-        )
+        , btn_type="primary")
         self.scan_btn.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
-        self.clean_btn = ctk.CTkButton(
-            btn_row, text="🧹 " + self.app.t("widget_clean"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
+        self.clean_btn = CyberButton(btn_row, text="🧹 " + self.app.t("widget_clean"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
             text_color=COL_ON_ACCENT, command=self._clean_async
-        )
+        , btn_type="danger")
         self.clean_btn.pack(side="left", expand=True, fill="x")
 
     def _start_move(self, event):
-        """Record the cursor offset relative to the window origin on press."""
-        self._offset_x = event.x_root - self.winfo_x()
-        self._offset_y = event.y_root - self.winfo_y()
-
-    def _do_move(self, event):
-        """Reposition the window using the cached root-coordinate offset.
-        Uses x_root/y_root (screen-absolute) minus the recorded offset so the
-        window manager is not queried on every pixel of motion.
-        """
-        x = event.x_root - self._offset_x
-        y = event.y_root - self._offset_y
-        self.geometry(f"+{x}+{y}")
+        """Initiate native Windows drag for frameless window."""
+        try:
+            import ctypes
+            hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
+            ctypes.windll.user32.ReleaseCapture()
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
+        except Exception as e:
+            pass
 
     def _on_close(self):
         if self.app:
@@ -1221,11 +1246,10 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.configure(fg_color=COL_BG)
+        apply_acrylic_effect(self)
 
         self.results = {}
         self.row_widgets = {}
-        self._offset_x = 0
-        self._offset_y = 0
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -1240,10 +1264,9 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         self._refresh_async()
 
     def _build_ui(self):
-        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0)
+        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
         header.pack(fill="x")
         header.bind("<ButtonPress-1>", self._start_move)
-        header.bind("<B1-Motion>", self._do_move)
 
         title_lbl = ctk.CTkLabel(
             header, text="🌐 " + self.app.t("widget_dns_title"), text_color=COL_ACCENT,
@@ -1251,12 +1274,10 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         )
         title_lbl.pack(side="left", padx=10)
         title_lbl.bind("<ButtonPress-1>", self._start_move)
-        title_lbl.bind("<B1-Motion>", self._do_move)
 
-        close_btn = ctk.CTkButton(
-            header, text="✕", width=24, height=24, fg_color="transparent",
+        close_btn = CyberButton(header, text="✕", width=24, height=24, fg_color="transparent",
             hover_color=COL_DANGER, text_color=COL_TEXT_DIM, command=self._on_close
-        )
+        , btn_type="primary")
         close_btn.pack(side="right", padx=4)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
@@ -1290,23 +1311,20 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         btn_row = ctk.CTkFrame(body, fg_color="transparent")
         btn_row.pack(fill="x", pady=(10, 0))
 
-        self.refresh_btn = ctk.CTkButton(
-            btn_row, text="🔄 " + self.app.t("widget_retest"), fg_color="transparent", border_width=1,
+        self.refresh_btn = CyberButton(btn_row, text="🔄 " + self.app.t("widget_retest"), fg_color="transparent", border_width=1,
             border_color=COL_ACCENT, text_color=COL_ACCENT, hover_color=COL_CARD,
             command=self._refresh_async
-        )
+        , btn_type="primary")
         self.refresh_btn.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
-        self.apply_btn = ctk.CTkButton(
-            btn_row, text="⚡ " + self.app.t("widget_apply"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
+        self.apply_btn = CyberButton(btn_row, text="⚡ " + self.app.t("widget_apply"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
             text_color=COL_ON_ACCENT, command=self._apply_best_async
-        )
+        , btn_type="primary")
         self.apply_btn.pack(side="left", expand=True, fill="x")
 
-        self.reset_btn = ctk.CTkButton(
-            body, text="↩ " + self.app.t("widget_reset"), fg_color="transparent",
+        self.reset_btn = CyberButton(body, text="↩ " + self.app.t("widget_reset"), fg_color="transparent",
             text_color=COL_TEXT_DIM, hover_color=COL_CARD, command=self._reset_async
-        )
+        , btn_type="danger")
         self.reset_btn.pack(fill="x", pady=(8, 0))
 
         self.status_lbl = ctk.CTkLabel(
@@ -1315,18 +1333,14 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         self.status_lbl.pack(anchor="w", pady=(6, 0))
 
     def _start_move(self, event):
-        """Record the cursor offset relative to the window origin on press."""
-        self._offset_x = event.x_root - self.winfo_x()
-        self._offset_y = event.y_root - self.winfo_y()
-
-    def _do_move(self, event):
-        """Reposition the window using the cached root-coordinate offset.
-        Uses x_root/y_root (screen-absolute) minus the recorded offset so the
-        window manager is not queried on every pixel of motion.
-        """
-        x = event.x_root - self._offset_x
-        y = event.y_root - self._offset_y
-        self.geometry(f"+{x}+{y}")
+        """Initiate native Windows drag for frameless window."""
+        try:
+            import ctypes
+            hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
+            ctypes.windll.user32.ReleaseCapture()
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
+        except Exception as e:
+            pass
 
     def _on_close(self):
         if self.app:
@@ -1404,6 +1418,30 @@ class WinExhaleApp(ctk.CTk):
 
     def __init__(self):
         super().__init__(fg_color=COL_BG)
+
+        # ── Drag-performance fix ────────────────────────────────────────────────
+        # On Windows, dragging a window fires <Configure> for *every pixel*.
+        # Tk propagates the event to every child widget, so with 300+ widgets the
+        # event queue floods during native-drag, causing visible stutter.
+        # We replace CTk's raw binding with a filter that only passes through
+        # events where the window *size* actually changed (resize), silently
+        # dropping position-only move events.  CTk's _update_dimensions_event
+        # (and its after(1000, _set_scaled_min_max) cascade) are therefore only
+        # invoked on genuine resizes — not on every drag pixel.
+        _last_wh: list = [None]          # [width, height] sentinel
+
+        def _configure_filter(event=None):
+            wh = (self.winfo_width(), self.winfo_height())
+            if _last_wh[0] != wh:
+                _last_wh[0] = wh
+                self._update_dimensions_event(event)
+
+        # CTk already did self.bind('<Configure>', self._update_dimensions_event)
+        # inside super().__init__; replace it now.
+        self.unbind('<Configure>')
+        self.bind('<Configure>', _configure_filter)
+        # ───────────────────────────────────────────────────────────────────────
+
         self.title(f"{APP_NAME} {APP_VERSION}")
         self.geometry("1120x820")
         self.minsize(1000, 720)
@@ -1416,6 +1454,7 @@ class WinExhaleApp(ctk.CTk):
                 pass
 
         set_dark_titlebar(self)
+        apply_acrylic_effect(self)
 
         self.cfg = load_config()
         self.lang = self.cfg.get("language")
@@ -1548,6 +1587,7 @@ class WinExhaleApp(ctk.CTk):
         dlg.transient(self)
         dlg.resizable(False, False)
         set_dark_titlebar(dlg)
+        apply_acrylic_effect(dlg)
         self._lang_dlg = dlg
         self._lang_cancelled = False
         dlg.protocol("WM_DELETE_WINDOW", self._cancel_language)
@@ -1556,14 +1596,14 @@ class WinExhaleApp(ctk.CTk):
                      text_color=COL_TEXT).pack(pady=(36, 2))
         ctk.CTkLabel(dlg, text="Choisissez votre langue", font=(FONT_FAMILY, 13),
                      text_color=COL_TEXT_DIM).pack(pady=(0, 20))
-        ctk.CTkButton(dlg, text="English", width=280, height=44, corner_radius=10,
+        CyberButton(dlg, text="English", width=280, height=44, corner_radius=10,
                        font=(FONT_FAMILY, 15, "bold"), fg_color=COL_ACCENT,
                        hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-                       command=lambda: self._pick_language("en")).pack(pady=6)
-        ctk.CTkButton(dlg, text="Français", width=280, height=44, corner_radius=10,
+                       command=lambda: self._pick_language("en"), btn_type="nav").pack(pady=6)
+        CyberButton(dlg, text="Français", width=280, height=44, corner_radius=10,
                        font=(FONT_FAMILY, 15, "bold"), fg_color=COL_CARD_2,
                        hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                       command=lambda: self._pick_language("fr")).pack(pady=6)
+                       command=lambda: self._pick_language("fr"), btn_type="nav").pack(pady=6)
         ctk.CTkLabel(dlg, text="You can change this later from the header — Modifiable plus tard.",
                      font=(FONT_FAMILY, 10), text_color=COL_TEXT_DIM).pack(pady=(16, 0))
 
@@ -1666,11 +1706,10 @@ class WinExhaleApp(ctk.CTk):
             command=self._on_lang_change)
         self.lang_menu.set("English" if self.lang == "en" else "Français")
         self.lang_menu.pack(anchor="e", pady=(0, 8))
-        self.rp_btn = ctk.CTkButton(
-            right, text=self.t("btn_restore_point"), width=280, height=38, corner_radius=8,
+        self.rp_btn = CyberButton(right, text=self.t("btn_restore_point"), width=280, height=38, corner_radius=8,
             font=(FONT_FAMILY, 12, "bold"), fg_color=COL_ACCENT,
             hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-            command=self.on_restore_point)
+            command=self.on_restore_point, btn_type="danger")
         self.rp_btn.pack(anchor="e")
         self._busy_widgets += [self.rp_btn, self.lang_menu]
 
@@ -1682,9 +1721,10 @@ class WinExhaleApp(ctk.CTk):
 
         self.tabview = ctk.CTkTabview(
             self.tab_area, fg_color=COL_CARD, corner_radius=12,
-            segmented_button_selected_color=COL_ACCENT_DARK,
+            border_width=1, border_color=COL_BORDER,
+            segmented_button_selected_color=COL_CARD_2,
             segmented_button_selected_hover_color=COL_ACCENT_HOVER,
-            segmented_button_unselected_color=COL_CARD_2,
+            segmented_button_unselected_color=COL_CARD,
             text_color=COL_TEXT,
             command=self._on_tab_changed)
         self.tabview.grid(row=0, column=0, sticky="nsew")
@@ -1714,35 +1754,43 @@ class WinExhaleApp(ctk.CTk):
             self.t("tab_clean"): self._build_clean_tab,
         }
 
-        # Build active initial tab immediately
-        initial_tab = self.t("tab_debloat")
-        self._built_tabs.add(initial_tab)
-        self._build_debloat_tab(self.tabview.tab(initial_tab))
+        # Pre-build ALL tabs once during startup for instantaneous zero-stutter tab switching
+        for tab_key in tab_keys:
+            tab_name = self.t(tab_key)
+            self._built_tabs.add(tab_name)
+            builder = self._tab_builders.get(tab_name)
+            if builder:
+                builder(self.tabview.tab(tab_name))
+
+        # Instantaneous tab switching using grid_remove() to preserve layout cache
+        def _fast_segmented_callback(selected_name):
+            if self.tabview._current_name in self.tabview._tab_dict:
+                self.tabview._tab_dict[self.tabview._current_name].grid_remove()
+            self.tabview._current_name = selected_name
+            self.tabview._set_grid_current_tab()
+            if self.tabview._command is not None:
+                self.tabview._command()
+
+        self.tabview._segmented_button_callback = _fast_segmented_callback
+        self.tabview._segmented_button.configure(command=_fast_segmented_callback)
 
     def _on_tab_changed(self):
-        current_tab = self.tabview.get()
-        if current_tab in self._built_tabs:
-            return
-        self._built_tabs.add(current_tab)
-        builder = self._tab_builders.get(current_tab)
-        if builder:
-            builder(self.tabview.tab(current_tab))
+        pass
 
     def _build_console(self):
-        frame = ctk.CTkFrame(self, fg_color=COL_CARD, corner_radius=12)
+        frame = ctk.CTkFrame(self, fg_color=COL_CARD, corner_radius=12, border_width=1, border_color=COL_BORDER)
         frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(8, 14))
 
         self.console_label = ctk.CTkLabel(frame, text="", font=(FONT_FAMILY, 12, "bold"),
                                           text_color=COL_TEXT_DIM)
         self.console_label.pack(side="left", padx=14, pady=(8, 0))
-        self.console_clear_btn = ctk.CTkButton(
-            frame, text="", width=80, height=26, corner_radius=6, fg_color=COL_CARD_2,
-            hover_color=COL_ACCENT_DARK, text_color=COL_TEXT, command=self._clear_console)
+        self.console_clear_btn = CyberButton(frame, text="", width=80, height=26, corner_radius=6, fg_color=COL_CARD_2,
+            hover_color=COL_ACCENT_DARK, text_color=COL_TEXT, command=self._clear_console, btn_type="primary")
         self.console_clear_btn.pack(side="right", padx=10, pady=(6, 0))
 
         self.console = ctk.CTkTextbox(frame, height=185, font=(FONT_MONO, 11),
                                       fg_color=COL_CONSOLE_BG, text_color=COL_TEXT,
-                                      wrap="word", border_width=0)
+                                      wrap="word", border_width=1, border_color=COL_BORDER)
         self.console.pack(fill="both", expand=True, padx=10, pady=(6, 10))
         for tag, color in (("info", COL_TEXT), ("dim", COL_TEXT_DIM), ("success", COL_SUCCESS),
                            ("warn", COL_WARN), ("error", COL_ERROR), ("raw", "#6B7F9E")):
@@ -1761,16 +1809,16 @@ class WinExhaleApp(ctk.CTk):
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
         bar.pack(fill="x", padx=16, pady=4)
-        ctk.CTkButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
+        CyberButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
                       fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._select_all_debloat).pack(side="left")
-        ctk.CTkButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
+                      command=self._select_all_debloat, btn_type="nav").pack(side="left")
+        CyberButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
                       fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._deselect_all_debloat).pack(side="left", padx=8)
-        btn = ctk.CTkButton(bar, text=self.t("btn_apply_debloat"), width=240, height=34,
+                      command=self._deselect_all_debloat, btn_type="nav").pack(side="left", padx=8)
+        btn = CyberButton(bar, text=self.t("btn_apply_debloat"), width=240, height=34,
                             corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                             fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_debloat)
+                            text_color=COL_ON_ACCENT, command=self.on_debloat, btn_type="primary")
         btn.pack(side="right")
         self._busy_widgets.append(btn)
 
@@ -1827,10 +1875,10 @@ class WinExhaleApp(ctk.CTk):
         ctk.CTkLabel(tab, text=self.t("privacy_desc"), font=(FONT_FAMILY, 11),
                      text_color=COL_TEXT_DIM, wraplength=940, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
-        btn = ctk.CTkButton(tab, text=self.t("btn_apply_privacy"), width=240, height=34,
+        btn = CyberButton(tab, text=self.t("btn_apply_privacy"), width=240, height=34,
                             corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                             fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_privacy)
+                            text_color=COL_ON_ACCENT, command=self.on_privacy, btn_type="primary")
         btn.pack(anchor="e", padx=16, pady=4)
         self._busy_widgets.append(btn)
 
@@ -1918,15 +1966,15 @@ class WinExhaleApp(ctk.CTk):
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
         bar.pack(fill="x", padx=16, pady=(2, 12))
-        btn = ctk.CTkButton(bar, text=self.t("btn_apply_perf"), width=220, height=36,
+        btn = CyberButton(bar, text=self.t("btn_apply_perf"), width=220, height=36,
                             corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                             fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_perf)
+                            text_color=COL_ON_ACCENT, command=self.on_perf, btn_type="primary")
         btn.pack(side="right")
-        rbtn = ctk.CTkButton(bar, text=self.t("btn_restore_perf"), width=180, height=36,
+        rbtn = CyberButton(bar, text=self.t("btn_restore_perf"), width=180, height=36,
                              corner_radius=8, fg_color=COL_CARD_2,
                              hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                             command=self.on_perf_restore)
+                             command=self.on_perf_restore, btn_type="danger")
         rbtn.pack(side="right", padx=8)
         self._busy_widgets += [btn, rbtn]
 
@@ -1988,15 +2036,15 @@ class WinExhaleApp(ctk.CTk):
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
         bar.pack(fill="x", padx=16, pady=4)
-        btn_apply = ctk.CTkButton(bar, text=self.t("btn_apply_annoyances"), width=220, height=34,
+        btn_apply = CyberButton(bar, text=self.t("btn_apply_annoyances"), width=220, height=34,
                                   corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                                   fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                                  text_color=COL_ON_ACCENT, command=self.on_annoyances)
+                                  text_color=COL_ON_ACCENT, command=self.on_annoyances, btn_type="primary")
         btn_apply.pack(side="right")
-        btn_restore = ctk.CTkButton(bar, text=self.t("btn_restore_annoyances"), width=180, height=34,
+        btn_restore = CyberButton(bar, text=self.t("btn_restore_annoyances"), width=180, height=34,
                                     corner_radius=8, fg_color=COL_CARD_2,
                                     hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                    command=self.on_annoyances_restore)
+                                    command=self.on_annoyances_restore, btn_type="danger")
         btn_restore.pack(side="right", padx=8)
         self._busy_widgets += [btn_apply, btn_restore]
 
@@ -2068,28 +2116,28 @@ class WinExhaleApp(ctk.CTk):
 
         action_bar = ctk.CTkFrame(tab, fg_color="transparent")
         action_bar.pack(fill="x", padx=16, pady=4)
-        btn_bench = ctk.CTkButton(action_bar, text=self.t("btn_benchmark_dns"), width=160, height=34,
+        btn_bench = CyberButton(action_bar, text=self.t("btn_benchmark_dns"), width=160, height=34,
                                   corner_radius=8, fg_color=COL_CARD_2,
                                   hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                  command=self.on_benchmark_dns)
+                                  command=self.on_benchmark_dns, btn_type="primary")
         btn_bench.pack(side="left")
 
-        btn_widget = ctk.CTkButton(action_bar, text=self.t("btn_detach_widget"), width=140, height=34,
+        btn_widget = CyberButton(action_bar, text=self.t("btn_detach_widget"), width=140, height=34,
                                    corner_radius=8, fg_color="transparent", border_width=1,
                                    border_color=COL_ACCENT_DARK, text_color=COL_ACCENT,
-                                   hover_color=COL_CARD_2, command=self.open_dns_widget)
+                                   hover_color=COL_CARD_2, command=self.open_dns_widget, btn_type="nav")
         btn_widget.pack(side="left", padx=10)
 
-        btn_apply = ctk.CTkButton(action_bar, text=self.t("btn_apply_dns"), width=200, height=34,
+        btn_apply = CyberButton(action_bar, text=self.t("btn_apply_dns"), width=200, height=34,
                                   corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                                   fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                                  text_color=COL_ON_ACCENT, command=self.on_apply_dns)
+                                  text_color=COL_ON_ACCENT, command=self.on_apply_dns, btn_type="primary")
         btn_apply.pack(side="right")
 
-        btn_reset = ctk.CTkButton(action_bar, text=self.t("btn_reset_dns"), width=190, height=34,
+        btn_reset = CyberButton(action_bar, text=self.t("btn_reset_dns"), width=190, height=34,
                                   corner_radius=8, fg_color=COL_CARD_2,
                                   hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                  command=self.on_reset_dns)
+                                  command=self.on_reset_dns, btn_type="danger")
         btn_reset.pack(side="right", padx=8)
         self._busy_widgets += [btn_bench, btn_apply, btn_reset]
 
@@ -2237,16 +2285,16 @@ class WinExhaleApp(ctk.CTk):
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
         bar.pack(fill="x", padx=16, pady=4)
-        ctk.CTkButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
+        CyberButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
                       fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._select_all_apps).pack(side="left")
-        ctk.CTkButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
+                      command=self._select_all_apps, btn_type="nav").pack(side="left")
+        CyberButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
                       fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._deselect_all_apps).pack(side="left", padx=8)
-        btn = ctk.CTkButton(bar, text=self.t("btn_install_apps"), width=240, height=34,
+                      command=self._deselect_all_apps, btn_type="nav").pack(side="left", padx=8)
+        btn = CyberButton(bar, text=self.t("btn_install_apps"), width=240, height=34,
                             corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                             fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_install_apps)
+                            text_color=COL_ON_ACCENT, command=self.on_install_apps, btn_type="primary")
         btn.pack(side="right")
         self._busy_widgets.append(btn)
 
@@ -2372,17 +2420,17 @@ class WinExhaleApp(ctk.CTk):
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
         bar.pack(fill="x", padx=16, pady=(2, 12))
-        btn = ctk.CTkButton(bar, text=self.t("btn_clean"), width=220, height=36,
+        btn = CyberButton(bar, text=self.t("btn_clean"), width=220, height=36,
                             corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                             fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_clean)
+                            text_color=COL_ON_ACCENT, command=self.on_clean, btn_type="danger")
         btn.pack(side="right")
         
-        btn_widget = ctk.CTkButton(bar, text=self.t("btn_detach_widget"), width=160, height=36,
+        btn_widget = CyberButton(bar, text=self.t("btn_detach_widget"), width=160, height=36,
                                    corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
                                    fg_color="transparent", border_width=1, border_color=COL_ACCENT_DARK,
                                    text_color=COL_ACCENT, hover_color=COL_CARD_2,
-                                   command=self.open_junk_widget)
+                                   command=self.open_junk_widget, btn_type="nav")
         btn_widget.pack(side="right", padx=14)
         
         self._busy_widgets.append(btn)
@@ -2450,10 +2498,10 @@ class WinExhaleApp(ctk.CTk):
                                                  font=(FONT_FAMILY, 12, "bold"),
                                                  text_color=COL_TEXT_DIM)
         self.startup_status_label.pack(side="left")
-        btn = ctk.CTkButton(bar, text=self.t("btn_refresh"), width=150, height=32,
+        btn = CyberButton(bar, text=self.t("btn_refresh"), width=150, height=32,
                             corner_radius=8, fg_color=COL_ACCENT,
                             hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-                            command=self.on_startup_refresh)
+                            command=self.on_startup_refresh, btn_type="primary")
         btn.pack(side="right")
         self._busy_widgets.append(btn)
 
@@ -2570,8 +2618,36 @@ def main():
         pass
 
     ctk.set_appearance_mode("dark")
-    ctk.set_default_color_theme("dark-blue")
+    _theme_path = find_resource("winexhale_theme.json") or "winexhale_theme.json"
+    ctk.set_default_color_theme(_theme_path)
     app = WinExhaleApp()
+
+    # ── Step 1 diagnostic: count widgets in full tree ───────────────────────
+    def _count_widgets(w):
+        total = 1
+        for child in w.winfo_children():
+            total += _count_widgets(child)
+        return total
+    _widget_count = _count_widgets(app)
+    print(f"[DIAG] Total widgets in window tree: {_widget_count}")
+    app.log(f"[DIAG] Total widgets in window tree: {_widget_count}", "info")
+    # ───────────────────────────────────────────────────────────────────────
+
+    # ── Step 2: neutralize ScalingTracker entirely ──────────────────────────
+    # deactivate_automatic_dpi_awareness() already prevents Win32 DPI calls
+    # and widget rescaling.  The 100 ms check_dpi_scaling polling loop still
+    # runs and is harmless, but raising its interval to 10 s frees up tiny
+    # amounts of main-thread time.  Replacing update_scaling_callbacks_for_window
+    # with a no-op ensures that even if a DPI change somehow slips through, the
+    # per-widget loop (O(N) over 300+ widgets) never fires during normal use.
+    try:
+        from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+        ScalingTracker.update_scaling_callbacks_for_window = staticmethod(lambda *a, **k: None)
+        ScalingTracker.update_loop_interval = 10_000   # 10 s instead of 100 ms
+    except Exception as e:
+        app.log(f"[WARN] Could not neutralize CTk scaling tracker: {e}", "warn")
+    # ───────────────────────────────────────────────────────────────────────
+
     app.mainloop()
 
 

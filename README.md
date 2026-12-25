@@ -5,14 +5,14 @@
 **The Ultimate Open-Source Windows Debloater, Privacy Engine & Performance Suite**
 
 [![GitHub Release](https://img.shields.io/github/v/release/Th3Gold3nRainbow/WinExhale?style=for-the-badge&logo=github&color=06B6D4)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest)
-[![Version](https://img.shields.io/badge/Version-v1.3.0-06B6D4?style=for-the-badge&logo=tag&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/tag/v1.3.0)
+[![Version](https://img.shields.io/badge/Version-v1.3.1-06B6D4?style=for-the-badge&logo=tag&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/tag/v1.3.1)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale)
 [![Python Version](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg?style=for-the-badge)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/Th3Gold3nRainbow/WinExhale/total?style=for-the-badge&color=8B5CF6&logo=github)](https://github.com/Th3Gold3nRainbow/WinExhale/releases)
 
 <p align="center">
-  <a href="#-whats-new-in-v130">What's New (v1.3.0)</a> •
+  <a href="#-whats-new-in-v131">What's New (v1.3.1)</a> •
   <a href="#-key-features">Features</a> •
   <a href="#-download--installation">Download</a> •
   <a href="#-preview--interface">Preview</a> •
@@ -25,22 +25,25 @@
 
 ---
 
-## 🚀 What's New in v1.3.0
+## 🚀 What's New in v1.3.1
 
-### 🪟 Detachable Floating Widgets
-WinExhale v1.3.0 introduces lightweight, detachable mini-tools designed for rapid access right from your desktop without needing to keep the full suite open:
+### 🎨 Windows 11 Fluent Acrylic Theme & Widget Stability
+WinExhale v1.3.1 brings visual refinement and major stability enhancements to detachable floating widgets:
 
-- **🧹 Floating Junk Cleaner**:
-  - **Quick Desktop-Level Cache & Junk Purging**: Clean temporary files, system logs, and cache on demand with a single click.
-  - **Live Cleaned Size Reporting**: Real-time counter calculates and displays exact freed disk space directly on the widget.
-- **🌐 Floating DNS Optimizer**:
-  - **Fast DNS Benchmark**: Ping and evaluate top DNS providers (Cloudflare, Google, Quad9) with real-time latency badges.
-  - **Real-Time Provider Switching**: Instantly switch adapters to high-performance DNS resolvers without opening the main window.
-- **⚡ Advanced Window Architecture**:
-  - **Frameless & Aesthetic**: Minimalist, dark-themed borderless overlay matching WinExhale's cyber aesthetic.
-  - **Always-on-Top**: Floats conveniently over other windows and fullscreen applications for effortless multitasking.
-  - **Safe Tkinter-Native Dragging**: Smooth, flicker-free window movement using cached root-coordinate offsets that never block the UI thread or cause window manager exceptions.
-  - **Singleton Window Management**: Intelligent instance control ensures only a single instance of each widget exists, automatically focusing and lifting existing windows if triggered again.
+- **🎨 Windows 11 Fluent Acrylic / Deep Slate Theme**:
+  - Native Windows 11 dark acrylic aesthetic with deep desaturated slate panels (`#121820`, `#18222d`), subtle borders (`#2a3a4c`), and fluent cyan-blue interactive accents.
+  - Dedicated external theme definition (`winexhale_theme.json`) providing smooth rendering and native `Segoe UI` typography.
+- **🛡️ Detachable Widget Stability**:
+  - Enhanced singleton instance lifecycle management prevents orphan windows and duplicate memory allocation.
+  - Ultra-smooth coordinate-cached desktop dragging prevents window-manager hitches.
+  - Resilient asynchronous workers with graceful exception recovery for background disk cleanup and DNS benchmarks.
+
+---
+
+### 🪟 Previous Highlights (v1.3.0)
+- **🧹 Floating Junk Cleaner**: Quick desktop-level cache & junk purging with real-time freed space reporting.
+- **🌐 Floating DNS Optimizer**: Real-time latency benchmarking and instant DNS provider switching from a standalone floating overlay.
+- **⚡ Advanced Window Architecture**: Always-on-top, frameless, and native dragging.
 
 ---
 
@@ -118,12 +121,12 @@ Built with Python and a sleek dark CustomTkinter interface, WinExhale gives powe
 
 ### Option A: Setup Installer (Recommended)
 Download the latest multi-language installer wizard with desktop shortcuts and automatic uninstaller:
-1. Go to the [**Latest GitHub Release (v1.3.0)**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
-2. Download `WinExhale_v1.3.0_Setup_Installer.exe` (or `WinExhale_Setup.exe`).
+1. Go to the [**Latest GitHub Release (v1.3.1)**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
+2. Download `WinExhale_v1.3.1_Setup.exe` (or `WinExhale_Setup.exe`).
 3. Run the installer and follow the setup wizard.
 
 ### Option B: Standalone Portable EXE
-1. Download `WinExhale_v1.3.0_Portable.exe` (or `WinExhale.exe`) directly from the [**Releases Page**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
+1. Download `WinExhale_v1.3.1_Portable.exe` (or `WinExhale.exe`) directly from the [**Releases Page**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
 2. Run anywhere (USB drive, Desktop). Requires Administrator elevation (UAC prompt).
 
 ---
