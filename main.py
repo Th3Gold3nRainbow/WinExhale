@@ -2568,6 +2568,86 @@ def reset_dns_for_adapter(adapter):
     return False, (out or f"exit code {rc}").strip()
 
 
+def get_startup_dpi_scale():
+    """Query the Windows system DPI once at startup and return a clean scale factor (1.0, 1.25, 1.5...)."""
+    if os.name != "nt":
+        return 1.0
+    dpi = 96
+    try:
+        fn = ctypes.windll.user32.GetDpiForSystem
+        fn.argtypes = []
+        fn.restype = ctypes.c_uint
+        val = int(fn())
+        if val > 0:
+            dpi = val
+    except Exception:
+        try:
+            user32 = ctypes.windll.user32
+            gdi32 = ctypes.windll.gdi32
+            hdc = user32.GetDC(0)
+            if hdc:
+                try:
+                    val = int(gdi32.GetDeviceCaps(hdc, 88))  # LOGPIXELSX
+                    if val > 0:
+                        dpi = val
+                finally:
+                    user32.ReleaseDC(0, hdc)
+        except Exception:
+            dpi = 96
+    scale = round(dpi / 96.0, 2)
+    return max(1.0, min(3.0, scale))
+
+
+def configure_startup_dpi_scaling(scale=None):
+    """Declare DPI awareness once, disable CTk's DPI polling loop, and apply a single startup scale."""
+    if os.name == "nt":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+
+    if scale is None:
+        scale = get_startup_dpi_scale()
+
+    try:
+        ctk.deactivate_automatic_dpi_awareness()
+    except Exception:
+        pass
+
+    try:
+        from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+        # Stop ScalingTracker's 100 ms check_dpi_scaling polling loop before any window is created
+        ScalingTracker.update_loop_running = True
+        ScalingTracker.check_dpi_scaling = classmethod(lambda cls: None)
+        ScalingTracker.update_scaling_callbacks_for_window = staticmethod(lambda *a, **k: None)
+    except Exception:
+        pass
+
+    try:
+        ctk.set_widget_scaling(scale)
+        ctk.set_window_scaling(scale)
+    except Exception:
+        pass
+    return scale
+
+
+def compute_window_geometry(screen_w, screen_h, scale=1.0,
+                            default_w=960, default_h=650,
+                            min_w=820, min_h=560):
+    """Compute logical (win_w, win_h, min_w, min_h) that always fits inside the screen at any DPI."""
+    scale = max(1.0, float(scale or 1.0))
+    avail_w = max(640, int((screen_w - 40) / scale))
+    avail_h = max(480, int((screen_h - 80) / scale))
+    w = min(default_w, avail_w)
+    h = min(default_h, avail_h)
+    mw = min(min_w, w)
+    mh = min(min_h, h)
+    return w, h, mw, mh
+
+
 def set_dark_titlebar(window):
     """Enable native Windows immersive dark mode on standard window title bar via DWM API."""
     if os.name != "nt":
@@ -2577,8 +2657,8 @@ def set_dark_titlebar(window):
         hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
         if not hwnd:
             hwnd = window.winfo_id()
-        # DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Windows 11, 19 on Windows 10)
-        value = ctypes.c_int(2)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Windows 11, 19 on Windows 10) expects BOOL TRUE (1)
+        value = ctypes.c_int(1)
         for attr in (20, 19):
             res = ctypes.windll.dwmapi.DwmSetWindowAttribute(
                 hwnd,
@@ -3126,31 +3206,38 @@ class WinExhaleApp(ctk.CTk):
         super().__init__(fg_color=COL_BG)
 
         # ── Drag-performance fix ────────────────────────────────────────────────
-        # On Windows, dragging a window fires <Configure> for *every pixel*.
-        # Tk propagates the event to every child widget, so with 300+ widgets the
-        # event queue floods during native-drag, causing visible stutter.
-        # We replace CTk's raw binding with a filter that only passes through
-        # events where the window *size* actually changed (resize), silently
-        # dropping position-only move events.  CTk's _update_dimensions_event
-        # (and its after(1000, _set_scaled_min_max) cascade) are therefore only
-        # invoked on genuine resizes — not on every drag pixel.
-        _last_wh: list = [None]          # [width, height] sentinel
+        # On Windows, dragging a window fires <Configure> for every pixel, and
+        # child <Configure> events also bubble up to root via Tk's '.' bindtag.
+        # Filter immediately on event.widget is self and compare event dimensions
+        # directly (zero Tcl roundtrips during position-only drag moves).
+        _last_wh = [None]
 
         def _configure_filter(event=None):
-            wh = (self.winfo_width(), self.winfo_height())
+            if event is not None and event.widget is not self:
+                return
+            if event is not None and getattr(event, "width", 0) > 0 and getattr(event, "height", 0) > 0:
+                wh = (event.width, event.height)
+            else:
+                wh = (self.winfo_width(), self.winfo_height())
             if _last_wh[0] != wh:
                 _last_wh[0] = wh
                 self._update_dimensions_event(event)
 
-        # CTk already did self.bind('<Configure>', self._update_dimensions_event)
-        # inside super().__init__; replace it now.
         self.unbind('<Configure>')
         self.bind('<Configure>', _configure_filter)
         # ───────────────────────────────────────────────────────────────────────
 
         self.title(f"{APP_NAME} {APP_VERSION}")
-        self.geometry("1120x820")
-        self.minsize(1000, 720)
+        try:
+            from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+            win_scale = ScalingTracker.get_window_scaling(self)
+        except Exception:
+            win_scale = 1.0
+        win_w, win_h, min_w, min_h = compute_window_geometry(
+            self.winfo_screenwidth(), self.winfo_screenheight(), scale=win_scale
+        )
+        self.geometry(f"{win_w}x{win_h}")
+        self.minsize(min_w, min_h)
 
         icon_path = find_resource("app_icon.ico")
         if icon_path:
@@ -3536,13 +3623,15 @@ class WinExhaleApp(ctk.CTk):
     # ---------------------------------------------------------- layout ----
 
     def rebuild_ui(self):
+        active_tab_key = getattr(self, "_active_tab_key", "tab_debloat")
         if self.header:
             self.header.destroy()
         if self.tab_area:
             self.tab_area.destroy()
         self._busy_widgets = []
+        self._startup_switches = []
         self._build_header()
-        self._build_tabs()
+        self._build_tabs(initial_tab_key=active_tab_key)
         self.console_label.configure(text=self.t("console_title"))
         self.console_clear_btn.configure(text=self.t("btn_clear"))
 
@@ -3560,7 +3649,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_header(self):
         self.header = ctk.CTkFrame(self, fg_color="transparent")
-        self.header.grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 4))
+        self.header.grid(row=0, column=0, sticky="ew", padx=16, pady=(10, 2))
 
         logo = self._load_logo()
         if logo:
@@ -3592,7 +3681,7 @@ class WinExhaleApp(ctk.CTk):
         self.rp_btn.pack(anchor="e")
         self._busy_widgets += [self.rp_btn, self.lang_menu]
 
-    def _build_tabs(self):
+    def _build_tabs(self, initial_tab_key="tab_debloat"):
         self.tab_area = ctk.CTkFrame(self, fg_color="transparent")
         self.tab_area.grid(row=1, column=0, sticky="nsew", padx=16, pady=(4, 2))
         self.tab_area.grid_rowconfigure(0, weight=1)
@@ -3618,8 +3707,11 @@ class WinExhaleApp(ctk.CTk):
             "tab_startup",
             "tab_clean",
         )
+        self._tab_name_to_key = {}
         for tab_key in tab_keys:
-            self.tabview.add(self.t(tab_key))
+            tab_name = self.t(tab_key)
+            self._tab_name_to_key[tab_name] = tab_key
+            self.tabview.add(tab_name)
 
         self._built_tabs = set()
         self._tab_builders = {
@@ -3633,16 +3725,26 @@ class WinExhaleApp(ctk.CTk):
             self.t("tab_clean"): self._build_clean_tab,
         }
 
-        # Pre-build ALL tabs once during startup for instantaneous zero-stutter tab switching
-        for tab_key in tab_keys:
-            tab_name = self.t(tab_key)
-            self._built_tabs.add(tab_name)
-            builder = self._tab_builders.get(tab_name)
-            if builder:
-                builder(self.tabview.tab(tab_name))
+        def _ensure_tab_built(tab_name):
+            if tab_name not in self._built_tabs:
+                self._built_tabs.add(tab_name)
+                builder = self._tab_builders.get(tab_name)
+                if builder:
+                    builder(self.tabview.tab(tab_name))
 
-        # Instantaneous tab switching using grid_remove() to preserve layout cache
+        # Lazily build only the active tab at startup to keep widget count and <Configure> overhead low
+        if initial_tab_key not in tab_keys:
+            initial_tab_key = "tab_debloat"
+        self._active_tab_key = initial_tab_key
+        initial_name = self.t(initial_tab_key)
+        _ensure_tab_built(initial_name)
+        if self.tabview.get() != initial_name:
+            self.tabview.set(initial_name)
+
+        # Lazy build on first visit + grid_remove() to preserve layout cache on subsequent switches
         def _fast_segmented_callback(selected_name):
+            _ensure_tab_built(selected_name)
+            self._active_tab_key = self._tab_name_to_key.get(selected_name, "tab_debloat")
             if self.tabview._current_name in self.tabview._tab_dict:
                 self.tabview._tab_dict[self.tabview._current_name].grid_remove()
             self.tabview._current_name = selected_name
@@ -3652,6 +3754,8 @@ class WinExhaleApp(ctk.CTk):
 
         self.tabview._segmented_button_callback = _fast_segmented_callback
         self.tabview._segmented_button.configure(command=_fast_segmented_callback)
+        if initial_tab_key == "tab_startup":
+            self.after(200, self.on_startup_refresh)
 
     def _on_tab_changed(self):
         try:
@@ -3663,19 +3767,19 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_console(self):
         frame = ctk.CTkFrame(self, fg_color=COL_CARD, corner_radius=12, border_width=1, border_color=COL_BORDER)
-        frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(8, 14))
+        frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(4, 10))
 
         self.console_label = ctk.CTkLabel(frame, text="", font=(FONT_FAMILY, 12, "bold"),
                                           text_color=COL_TEXT_DIM)
-        self.console_label.pack(side="left", padx=14, pady=(8, 0))
+        self.console_label.pack(side="left", padx=14, pady=(6, 0))
         self.console_clear_btn = CyberButton(frame, text="", width=80, height=26, corner_radius=6, fg_color=COL_CARD_2,
             hover_color=COL_ACCENT_DARK, text_color=COL_TEXT, command=self._clear_console, btn_type="primary")
-        self.console_clear_btn.pack(side="right", padx=10, pady=(6, 0))
+        self.console_clear_btn.pack(side="right", padx=10, pady=(4, 0))
 
-        self.console = ctk.CTkTextbox(frame, height=185, font=(FONT_MONO, 11),
+        self.console = ctk.CTkTextbox(frame, height=120, font=(FONT_MONO, 11),
                                       fg_color=COL_CONSOLE_BG, text_color=COL_TEXT,
                                       wrap="word", border_width=1, border_color=COL_BORDER)
-        self.console.pack(fill="both", expand=True, padx=10, pady=(6, 10))
+        self.console.pack(fill="both", expand=True, padx=10, pady=(4, 8))
         for tag, color in (("info", COL_TEXT), ("dim", COL_TEXT_DIM), ("success", COL_SUCCESS),
                            ("warn", COL_WARN), ("error", COL_ERROR), ("raw", "#6B7F9E")):
             try:
@@ -3688,7 +3792,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_debloat_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("debloat_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
@@ -3762,7 +3866,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_privacy_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("privacy_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
@@ -3928,7 +4032,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_perf_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("perf_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         body = ctk.CTkFrame(tab, fg_color=COL_CARD_2)
@@ -4048,7 +4152,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_annoyances_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("annoyances_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
@@ -4137,7 +4241,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_dns_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("dns_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         adapter_bar = ctk.CTkFrame(tab, fg_color=COL_CARD_2, corner_radius=8)
@@ -4307,7 +4411,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_apps_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("apps_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
@@ -4408,7 +4512,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_clean_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("clean_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         body = ctk.CTkFrame(tab, fg_color=COL_CARD_2)
@@ -4510,7 +4614,7 @@ class WinExhaleApp(ctk.CTk):
 
     def _build_startup_tab(self, tab):
         ctk.CTkLabel(tab, text=self.t("startup_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=940, justify="left",
+                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
                      anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
 
         bar = ctk.CTkFrame(tab, fg_color="transparent")
@@ -4531,7 +4635,6 @@ class WinExhaleApp(ctk.CTk):
         self._startup_switches = []
         self._startup_loaded = False
         self._populate_startup_rows([])
-        self.after(300, self.on_startup_refresh)
 
     def _populate_startup_rows(self, items):
         for widget in self.startup_scroll.winfo_children():
@@ -4639,52 +4742,13 @@ def main():
             APP_NAME, 0x00000010)
         sys.exit(1)
 
-    # 1. Enable native Windows Per-Monitor DPI Awareness without CustomTkinter's laggy polling
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
-
-    # 2. Deactivate CustomTkinter's heavy per-pixel <Configure> DPI polling that causes dragging stutter
-    try:
-        ctk.deactivate_automatic_dpi_awareness()
-    except Exception:
-        pass
+    # Apply a single DPI scale computed once at startup without CTk's 100 ms polling loop
+    configure_startup_dpi_scaling()
 
     ctk.set_appearance_mode("dark")
     _theme_path = find_resource("winexhale_theme.json") or "winexhale_theme.json"
     ctk.set_default_color_theme(_theme_path)
     app = WinExhaleApp()
-
-    # ── Step 1 diagnostic: count widgets in full tree ───────────────────────
-    def _count_widgets(w):
-        total = 1
-        for child in w.winfo_children():
-            total += _count_widgets(child)
-        return total
-    _widget_count = _count_widgets(app)
-    print(f"[DIAG] Total widgets in window tree: {_widget_count}")
-    app.log(f"[DIAG] Total widgets in window tree: {_widget_count}", "info")
-    # ───────────────────────────────────────────────────────────────────────
-
-    # ── Step 2: neutralize ScalingTracker entirely ──────────────────────────
-    # deactivate_automatic_dpi_awareness() already prevents Win32 DPI calls
-    # and widget rescaling.  The 100 ms check_dpi_scaling polling loop still
-    # runs and is harmless, but raising its interval to 10 s frees up tiny
-    # amounts of main-thread time.  Replacing update_scaling_callbacks_for_window
-    # with a no-op ensures that even if a DPI change somehow slips through, the
-    # per-widget loop (O(N) over 300+ widgets) never fires during normal use.
-    try:
-        from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
-        ScalingTracker.update_scaling_callbacks_for_window = staticmethod(lambda *a, **k: None)
-        ScalingTracker.update_loop_interval = 10_000   # 10 s instead of 100 ms
-    except Exception as e:
-        app.log(f"[WARN] Could not neutralize CTk scaling tracker: {e}", "warn")
-    # ───────────────────────────────────────────────────────────────────────
-
     app.mainloop()
 
 
