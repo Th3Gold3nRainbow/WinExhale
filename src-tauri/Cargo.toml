@@ -1,0 +1,31 @@
+[package]
+name = "winexhale"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WinExhale — Windows Debloater, Privacy & Performance Suite"
+
+[package.metadata.winres]
+ProductName = "WinExhale"
+FileDescription = "WinExhale — Windows Debloater, Privacy & Performance Suite"
+CompanyName = "WinExhale Project"
+LegalCopyright = "Copyright (c) WinExhale Project (MIT License)"
+OriginalFilename = "winexhale.exe"
+InternalName = "winexhale"
+
+[lib]
+name = "winexhale_app_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+winexhale-core = { path = "../crates/winexhale-core" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+uuid = "1"

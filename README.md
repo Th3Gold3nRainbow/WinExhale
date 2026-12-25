@@ -1,202 +1,218 @@
 <div align="center">
 
-# 🌬️ WinExhale
+<img src="src-tauri/icons/128x128.png" alt="WinExhale Logo" width="88" />
 
-**The Ultimate Open-Source Windows Debloater, Privacy Engine & Performance Suite**
+# WinExhale v2.0
 
-[![GitHub Release](https://img.shields.io/github/v/release/Th3Gold3nRainbow/WinExhale?style=for-the-badge&logo=github&color=06B6D4)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest)
-[![Version](https://img.shields.io/badge/Version-v1.3.0-06B6D4?style=for-the-badge&logo=tag&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/tag/v1.3.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale)
-[![Python Version](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg?style=for-the-badge)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/Th3Gold3nRainbow/WinExhale/total?style=for-the-badge&color=8B5CF6&logo=github)](https://github.com/Th3Gold3nRainbow/WinExhale/releases)
+**Open-Source Windows 10/11 Debloater, Privacy Engine, DNS Optimizer & Safe Maintenance Suite**  
+*Rebuilt from the ground up in native Rust + Tauri 2 with GPU-accelerated OLED Crimson Blue UI*
+
+[![Version](https://img.shields.io/badge/Version-v2.0.0-F43F5E?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale/releases)
+[![Built With](https://img.shields.io/badge/Engine-Rust%20%2B%20Tauri%202-7C3AED?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-2563EB?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale)
+[![Tests](https://img.shields.io/badge/Tests-34%2F34%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white)](#testing--verification)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <a href="#-whats-new-in-v130">What's New (v1.3.0)</a> •
-  <a href="#-key-features">Features</a> •
-  <a href="#-download--installation">Download</a> •
-  <a href="#-preview--interface">Preview</a> •
-  <a href="#-building-from-source">Build from Source</a> •
-  <a href="#-safety--disclaimer">Safety</a> •
-  <a href="#-contributing">Contributing</a>
+  <a href="#interface-overview">Overview</a> •
+  <a href="#whats-new-in-v20">What's New in v2.0</a> •
+  <a href="#modules--visual-guide">Modules &amp; Visual Guide</a> •
+  <a href="#security--reversibility-architecture">Security &amp; Reversibility</a> •
+  <a href="#building-from-source">Build from Source</a> •
+  <a href="#smartscreen--antivirus-transparency">Transparency</a>
 </p>
 
 </div>
 
 ---
 
-## 🚀 What's New in v1.3.0
-
-### 🪟 Detachable Floating Widgets
-WinExhale v1.3.0 introduces lightweight, detachable mini-tools designed for rapid access right from your desktop without needing to keep the full suite open:
-
-- **🧹 Floating Junk Cleaner**:
-  - **Quick Desktop-Level Cache & Junk Purging**: Clean temporary files, system logs, and cache on demand with a single click.
-  - **Live Cleaned Size Reporting**: Real-time counter calculates and displays exact freed disk space directly on the widget.
-- **🌐 Floating DNS Optimizer**:
-  - **Fast DNS Benchmark**: Ping and evaluate top DNS providers (Cloudflare, Google, Quad9) with real-time latency badges.
-  - **Real-Time Provider Switching**: Instantly switch adapters to high-performance DNS resolvers without opening the main window.
-- **⚡ Advanced Window Architecture**:
-  - **Frameless & Aesthetic**: Minimalist, dark-themed borderless overlay matching WinExhale's cyber aesthetic.
-  - **Always-on-Top**: Floats conveniently over other windows and fullscreen applications for effortless multitasking.
-  - **Safe Tkinter-Native Dragging**: Smooth, flicker-free window movement using cached root-coordinate offsets that never block the UI thread or cause window manager exceptions.
-  - **Singleton Window Management**: Intelligent instance control ensures only a single instance of each widget exists, automatically focusing and lifting existing windows if triggered again.
-
----
-
-## 💡 What is WinExhale?
-
-**WinExhale** is a lightweight, modern, and transparent Windows utility designed to strip away bloatware, disable telemetry & tracking, supercharge gaming latency, safely manage startup processes, and reclaim gigabytes of disk space.
-
-Built with Python and a sleek dark CustomTkinter interface, WinExhale gives power users, gamers, and privacy advocates full control over their Windows 10 & 11 environments without confusing scripts or opaque registry cleaners.
-
-> 🛡️ **Safety-First Philosophy**: WinExhale features built-in **System Restore Point** integration and non-destructive backups for all startup items and settings before any modification is made.
-
----
-
-## ✨ Key Features
-
-### 🚀 1. Windows Debloater
-- 🧹 **One-Click UWP App Stripper**: Remove pre-installed OEM apps, Cortana, Bing News/Weather, Feedback Hub, Xbox overlays, and promotional software (Candy Crush, Spotify, etc.).
-- 📦 **Safe Batch Removal**: Uses official PowerShell `Remove-AppxPackage` APIs for clean uninstalls without corrupting system dependencies.
-
-### 🔒 2. Privacy & Telemetry Hardening
-- 🛑 **Telemetry Neutralizer**: Disable `DiagTrack` (Connected User Experiences and Telemetry) and `dmwappushservice`.
-- 🛡️ **Diagnostic & Ad Tracking Blocking**: Disable Advertising ID, Windows Error Reporting (WER), diagnostics data collection, and customer telemetry.
-- 🔍 **Cloud Search & Cortana Lockdown**: Stop Windows Search from sending local keystrokes and queries to Bing servers.
-
-### ⚡ 3. Performance & Game Mode
-- 🎮 **High-Performance Power Optimization**: Automatically enable ultra-low latency power plans tuned for gaming and heavy workloads.
-- 🏎️ **Service Streamlining**: Toggle SysMain (Superfetch) and indexing services for responsiveness on SSDs/NVMe drives.
-- 🔄 **One-Click Restore**: Easily revert to Windows default performance profiles at any time.
-
-### 🛡️ 4. Windows Annoyances (QoL Tweaks)
-- 🚫 **Disable Sticky Keys Prompt**: Permanently disables the intrusive Shift 5x popup in games (`Flags = 506`).
-- 🔎 **Start Menu Web Search Stripper**: Stops Windows Search from querying Bing servers.
-- 🔕 **Lock Screen Ads & Tips**: Cleans up lock screen sponsored banners and notifications.
-- 📰 **Taskbar Widgets & News Ticker**: Disables intrusive Windows 11/10 news widgets.
-- 📁 **Show File Extensions & Hidden Files**: Automatically enables full file extensions and hidden items in File Explorer.
-
-### 🌐 5. DNS Optimizer & Live Latency Benchmark
-- ⏱️ **Live Resolver Benchmarking**: Pings top DNS providers (Cloudflare, Google, Quad9, AdGuard) with real-time color badges (Green < 20ms, Yellow < 50ms, Red > 50ms).
-- 🔄 **Dynamic Adapter Switching**: Identifies active network interfaces and applies optimal DNS settings via PowerShell.
-- 🔁 **DHCP One-Click Reset**: Instant rollback to automatic DNS with automatic resolver cache flush (`ipconfig /flushdns`).
-- 🪟 **Detachable Floating Mini-Widget**: Benchmark and switch DNS providers directly from a floating, always-on-top desktop overlay without opening the main window.
-
-### 📦 6. App Installer (Winget Integration)
-- 🚀 **One-Click Multi-App Deployment**: Install essential software seamlessly across 5 categories (Browsers, Utilities, Media, Gaming, Dev Tools).
-- 📜 **Live Terminal Output**: Streams real-time download and installation progress directly into the in-app console.
-
-### 📋 7. Safe Startup Manager
-- 🔍 **Unified Registry & Folder Scanner**: Inspects `HKCU`/`HKLM` run keys and user startup directories.
-- 🛡️ **Non-Destructive Toggle**: Disabling an item preserves the full path in registry backups (`Run\WinExhale_Disabled`) and file backups in `%APPDATA%\WinExhale\StartupBackup`. Toggling back immediately restores the exact original entry.
-
-### 🧹 8. Deep Junk & Cache Cleaner
-- 💾 **System Temp Cleanup**: Purges locked and stale `%TEMP%`, `C:\Windows\Temp`, and log dumps.
-- 🌐 **DNS & Network Flush**: Clears local resolver caches to resolve connectivity hiccups.
-- 🎮 **Shader & GPU Cache Refresh**: Flushes obsolete DirectX/GPU shader caches for stutter-free gaming.
-- 📊 **Real-Time Savings Counter**: Displays exact freed disk space live.
-- 🪟 **Detachable Floating Mini-Widget**: Rapid desktop-level junk purging with live freed size reporting in an ultra-compact overlay.
-
-### 🌐 9. Bilingual & Modern UI
-- 🎨 **Sleek Cyber-Dark Theme**: Native dark theme with vibrant cyan accents.
-- 🌍 **Full Localization**: Seamless toggle between **English** and **Français** with instant UI refresh.
-- 📜 **Live Threaded Console**: Timestamped, color-coded execution output that never freezes the main interface.
-
----
-
-## 📸 Preview / Interface
+## Interface Overview
 
 <div align="center">
-  <img src="ui_preview.png" alt="WinExhale UI Preview" width="850" style="border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,0.5);">
-  <p><em>Modern, responsive CustomTkinter UI with real-time logging and instant actions.</em></p>
+  <img src="docs/images/overview_annotated.png" alt="WinExhale v2.0 Interface Architecture & Safety Overview" width="100%" />
 </div>
 
----
+**WinExhale v2.0** gives power users, gamers, and privacy-conscious Windows users full, transparent control over their system without opaque scripts or irreversible registry hacks. Every module runs asynchronously in native Rust (`winexhale-core`) while streaming timestamped, color-coded logs to the built-in Live Console.
 
-## 📥 Download & Installation
-
-### Option A: Setup Installer (Recommended)
-Download the latest multi-language installer wizard with desktop shortcuts and automatic uninstaller:
-1. Go to the [**Latest GitHub Release (v1.3.0)**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
-2. Download `WinExhale_v1.3.0_Setup_Installer.exe` (or `WinExhale_Setup.exe`).
-3. Run the installer and follow the setup wizard.
-
-### Option B: Standalone Portable EXE
-1. Download `WinExhale_v1.3.0_Portable.exe` (or `WinExhale.exe`) directly from the [**Releases Page**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
-2. Run anywhere (USB drive, Desktop). Requires Administrator elevation (UAC prompt).
+> **Safety-First Design**  
+> WinExhale provides a dedicated one-click **Restore Point** button (verified via `Get-ComputerRestorePoint`) and automatically backs up every modified registry value, Windows service state, and active power plan before writing changes.  
+> *Note: UWP app removals are not automatically backed up — create a Windows System Restore Point before removing preinstalled apps.*
 
 ---
 
-## 🛠️ Building from Source
+## What's New in v2.0
+
+WinExhale v2.0 is a full native rewrite migrating from Python/CustomTkinter to **Rust + Tauri 2 (WebView2)** while keeping **100% backward compatibility** with existing v1.3.1 backup files (`%ProgramData%\WinExhale\backup.json` and `%APPDATA%\WinExhale\StartupBackup`).
+
+| Area | WinExhale v1.x (Python / CustomTkinter) | WinExhale v2.0 (Rust + Tauri 2) |
+| :--- | :--- | :--- |
+| **Window Fluidity** | ~200+ Win32 child HWNDs (drag lag on high-Hz mice) | **Single native HWND** + GPU-accelerated WebView2 (**60–144 FPS** instant drag) |
+| **Visual Design** | Static Tk widgets | **OLED Crimson Blue** (`#000000` / `#0C0D12` / `#F43F5E` / `#7C3AED` / `#2563EB`) |
+| **DPI Scaling** | Manual Tkinter scaling workaround | **Native Per-Monitor V2 DPI** awareness across multi-monitor setups |
+| **Win32 System Engine** | `ctypes` + shell wrappers | Direct typed **`windows-sys`** bindings (Registry, SCM, ACLs, KnownFolders, Job Objects) |
+| **Binary Packaging** | PyInstaller self-extracting (`%TEMP%\_MEI*`) | Single native PE executable — **zero temp extraction**, embedded VersionInfo & UAC manifest |
+| **Frontend Toolchain** | Tk runtime | Zero-bundler vanilla ES modules (no `node_modules` needed to build) |
+
+---
+
+## Modules & Visual Guide
+
+### 1. Privacy, Telemetry & True Backup / Restore
+
+<div align="center">
+  <img src="docs/images/privacy_reversibility.png" alt="WinExhale v2.0 Privacy Engine and True Backup Restore" width="100%" />
+</div>
+
+- **Privacy & Telemetry (6 tweaks)** — Disable `DiagTrack`, `dmwappushservice`, Advertising ID, Windows Error Reporting (WER), Cortana/cloud search, and diagnostic telemetry policies.
+- **Performance (3 tweaks, OFF by default)** — Toggle `SysMain` (Superfetch), `WSearch` (Windows Search indexing) via native Win32 Service Control Manager, and switch to Windows High Performance power plan (`8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c`) with verified Balanced restore (`381b4222-f694-41f0-9685-ff5bb260df2e`).
+- **Windows Annoyances (5 tweaks, OFF by default)** — Disable Sticky Keys prompt (`Shift` 5×), Start Menu Bing web search (with Explorer restart confirmation), Lock Screen tips/ads, Taskbar Widgets (`TaskbarDa` — cleanly detects and reports Windows 11 protection refusal without bypassing it), and enable file extensions + hidden files.
+- **True Reversibility** — Clicking **Restore** restores your exact backed-up values (removing values that did not previously exist). If no user backup exists for an item, WinExhale explicitly asks before offering documented Windows defaults (and never touches `AcceptedPrivacyPolicy` without a backup).
+
+---
+
+### 2. DNS Latency Benchmark & Detached Floating Widgets
+
+<div align="center">
+  <img src="docs/images/dns_and_widgets.png" alt="WinExhale v2.0 DNS Latency Benchmark and Floating Desktop Widgets" width="100%" />
+</div>
+
+- **Accurate Adapter Detection** — Identifies the active network interface from the system default route (`0.0.0.0/0` / `::/0`) ordered by `RouteMetric + InterfaceMetric`, shared by both the main tab and floating widget (no hardcoded `"Ethernet"` fallback).
+- **Live 3-Pass Resolver Benchmark** — Measures **TCP port 53** connection latency (with **ICMP `ping.exe` fallback**, supporting English & French outputs including `<1ms`) across **Cloudflare** (`1.1.1.1`), **Google** (`8.8.8.8`), **Quad9** (`9.9.9.9`), and **AdGuard** (`94.140.14.14`).
+- **Safe DNS Application & DHCP Reset** — Uses PowerShell `Set-DnsClientServerAddress` with strict single-quote escaping (ASCII `'` and Unicode `U+2018`–`U+201B`), checks return codes, and flushes the resolver cache (`ipconfig /flushdns`).
+- **Always-On-Top Floating Overlays** — Detach compact **DNS Optimizer** or **Junk Cleaner** widgets directly from the sidebar or module header. Widgets run in independent async WebView2 windows, synchronize language & busy state live, share the backend task lock, and close cleanly with the main window.
+
+---
+
+### 3. Hardened Deep Junk Cleaner & Winget App Installer
+
+<div align="center">
+  <img src="docs/images/cleaner_and_apps.png" alt="WinExhale v2.0 Safe Deep Junk Cleaner and Winget App Installer" width="100%" />
+</div>
+
+- **Hardened Junk & Shader Cleaner**:
+  - Resolves user temp (`%LOCALAPPDATA%\Temp`) via Win32 `SHGetKnownFolderPath` and Windows temp via `GetSystemWindowsDirectoryW` — never trusts spoofable `TEMP`, `TMP`, `TMPDIR`, or `SystemRoot` environment variables.
+  - Inspects `FILE_ATTRIBUTE_REPARSE_POINT` before descending and **never traverses or deletes through NTFS junctions or symbolic links**.
+  - Strictly preserves temporary files modified within the **last 24 hours**, skips `_MEI*` directories, and supports DirectX / NVIDIA / AMD / Intel shader caches plus DNS cache flushing.
+- **Winget Multi-App Installer (15 Curated Packages)**:
+  - Organized across **Web Browsers**, **Utilities & Tools**, **Media & Audio**, **Gaming & Communication**, and **Developer Tools**.
+  - Resolves `winget.exe` strictly from `LocalAppData\Microsoft\WindowsApps` (no `PATH` hijacking), streams live UTF-8 output to the console, treats "already installed / no upgrade available" codes (`0x8A15002B`, `0x8A150061`) as informational, and terminates hung installer process trees via **Win32 Job Objects** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) with MSI mutex (`_MSIExecute`) conflict checks.
+
+---
+
+### 4. UWP Debloater & Non-Destructive Startup Manager
+
+- **UWP Debloater (21 Preinstalled Apps)** — Clean batch removal for the current user via `Remove-AppxPackage` with explicit modal confirmation before execution.
+- **Safe Startup Manager** — Scans `HKCU\...\Run`, `HKLM\...\Run`, and the user Startup folder. Disabling an entry moves registry entries to `Run\WinExhale_Disabled` and Startup shortcuts to `%APPDATA%\WinExhale\StartupBackup` (with reparse-point refusal, path-traversal validation, and no-overwrite protection) so every item can be re-enabled cleanly.
+- **Bilingual EN / FR Interface** — Switch between **English** and **Français** at any time with instant UI and widget updates.
+
+---
+
+## Security & Reversibility Architecture
+
+WinExhale runs with Administrator privileges in release builds (`requireAdministrator` manifest), so every filesystem, process, registry, and IPC boundary is defensively engineered:
+
+| Security Control | Implementation in `winexhale-core` |
+| :--- | :--- |
+| **Junction & Symlink Defense** | Reparse-point check (`FILE_ATTRIBUTE_REPARSE_POINT`) on temp cleaning, backup directory, and startup folder operations. |
+| **Trusted Executable Resolution** | System tools (`powershell.exe`, `reg.exe`, `powercfg.exe`, `ipconfig.exe`, `ping.exe`, `netsh.exe`, `icacls.exe`, `taskkill.exe`) resolved exclusively under `GetSystemWindowsDirectoryW()`. |
+| **Hardened Backup ACL** | `%ProgramData%\WinExhale\backup.json` directory verified for `Administrators` (`S-1-5-32-544`) ownership, no non-admin write ACEs, atomic `MoveFileExW` writes, and empty-dir rollback on ACL failure. |
+| **Restore Allowlist & SID Isolation** | Restore engine rejects unknown registry keys, services, or mismatched value types from tampered backups; `HKCU` entries are isolated per Windows user SID. |
+| **PowerShell Quote Hardening** | `ps_quote()` escapes ASCII `'` as well as Unicode smart quotes (`U+2018`, `U+2019`, `U+201A`, `U+201B`), verified against the real PowerShell `PSParser::Tokenize` parser. |
+| **Shared Concurrency Lock** | Single `Arc<Mutex<()>>` task lock prevents concurrent system mutations across main tabs and floating widgets. |
+
+### Data & Configuration Paths
+
+| Path | Purpose |
+| :--- | :--- |
+| `%ProgramData%\WinExhale\backup.json` | Admin-protected backup of initial Registry values (per user SID), Services, and Power Plan GUID |
+| `%APPDATA%\WinExhale\StartupBackup\` | Non-destructive backup of disabled Startup folder shortcuts + `startup_backups.json` |
+| `%APPDATA%\WinExhale\config.json` | UI preferences (selected language: `en` / `fr`) |
+
+---
+
+## Requirements
+
+- **OS**: Windows 10 (1809+) or Windows 11 (64-bit)
+- **Runtime**: Microsoft Edge WebView2 Runtime *(preinstalled on Windows 11 and modern Windows 10)*
+- **Privileges**: Administrator rights for registry, service, DNS, and Windows Temp modifications *(release binary requests UAC elevation automatically)*
+- **Optional**: Windows Package Manager (`winget`) for the App Installer module
+
+---
+
+## Building from Source
+
+WinExhale v2.0 requires **only the Rust toolchain** — no Node.js, npm, or frontend bundler is required (`dist/` is embedded directly into the binary by `tauri-build`).
 
 ### Prerequisites
-- **Windows 10 / 11**
-- **Python 3.10+** ([python.org](https://www.python.org/))
-- **Git**
+- [Rust](https://rustup.rs/) (2021 edition, `rustc` 1.85+ recommended) with a Windows x64 target (`x86_64-pc-windows-msvc` or `x86_64-pc-windows-gnu`)
 
-### 1. Clone the Repository
+### Build Commands
+
 ```powershell
-git clone https://github.com/yourusername/WinExhale.git
+# Clone the repository
+git clone https://github.com/Th3Gold3nRainbow/WinExhale.git
 cd WinExhale
+
+# Run debug build (asInvoker — runs without UAC for UI testing)
+cargo build -p winexhale
+.\target\debug\winexhale.exe
+
+# Build optimized release executable (embeds PE VersionInfo, icon & UAC requireAdministrator manifest)
+cargo build --release -p winexhale
+# Output: .\target\release\winexhale.exe
 ```
 
-### 2. Install Dependencies
-```powershell
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
+### Testing & Verification
 
-### 3. Generate Assets (Icons & Logo)
-```powershell
-python generate_assets.py
-```
+All 34 integration tests operate strictly on isolated temporary directories, mocks, or read-only Win32 queries — **zero destructive writes** are ever performed against the host system.
 
-### 4. Run Locally
 ```powershell
-python main.py
-```
+# Run the full test suite (34 tests: security, functional, reversibility, catalog & i18n parity)
+cargo test --workspace
 
-### 5. Compile Standalone `.exe` (PyInstaller)
-```powershell
-pyinstaller WinExhale.spec --noconfirm --clean
+# Run Clippy with strict warnings-as-errors
+cargo clippy --workspace --all-targets -- -D warnings
 ```
-The executable will be located in `dist\WinExhale.exe`.
-
-### 6. (Optional) Build Inno Setup Installer
-Download and install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
-```powershell
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-```
-Output: `installer_output\WinExhale_Setup.exe`.
 
 ---
 
-## 🛡️ Safety, Security & Disclaimer
+## Project Structure
 
-- **Administrator Privileges**: WinExhale manages system services, AppX packages, and registry keys. An elevated UAC prompt is requested on launch.
-- **System Restore Point**: We strongly advise creating a System Restore point before running batch operations. A dedicated **"Create Restore Point"** button is built into the application header.
-- **Disclaimer**: WinExhale is open-source software provided under the MIT License. Use responsibly. Always review tweaks before applying them to mission-critical systems.
+```text
+WinExhale/
+├── Cargo.toml                  # Workspace manifest (v2.0.0, size-optimized release profile)
+├── crates/
+│   └── winexhale-core/         # Pure Rust + native Win32 (windows-sys) engine
+│       ├── src/
+│       │   ├── backup.rs       # Admin-ACL backup store, atomic JSON, allowlist restore
+│       │   ├── catalog.rs      # Apps, privacy/annoyance tweaks, DNS resolvers, Windows defaults
+│       │   ├── cleaner.rs      # Junction-safe >24h temp & shader cleaner
+│       │   ├── network.rs      # Default-route adapter detection, TCP:53/ICMP benchmark, DNS ops
+│       │   ├── runner.rs       # UTF-8/OEM process runner, Win32 Job Object winget timeout
+│       │   ├── startup.rs      # Non-destructive HKCU/HKLM/Folder startup manager
+│       │   ├── sys_paths.rs    # KnownFolders, GetSystemWindowsDirectoryW, ps_quote, SID
+│       │   ├── system_ops.rs   # Restore points, UWP removal, power plans, Explorer restart
+│       │   └── win_native.rs   # Direct Win32 Registry, SCM, ACL & Job Object bindings
+│       └── tests/              # 34 integration tests (LOT 1–3 security & parity suites)
+├── src-tauri/                  # Tauri 2 desktop shell, IPC commands, UAC & PE VersionInfo build.rs
+├── dist/                       # Zero-bundler frontend (OLED Crimson Blue CSS, EN/FR i18n, widget UI)
+└── docs/
+    └── images/                 # Annotated UI & architecture visuals
+```
 
 ---
 
-## 🤝 Contributing
+## SmartScreen & Antivirus Transparency
 
-Contributions, issues, and feature requests are welcome!
-1. Fork the Project.
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the Branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
+Because WinExhale is an unsigned open-source community binary that legitimately modifies Windows services, registry keys, and DNS settings with Administrator privileges, Windows SmartScreen or heuristic scanners may display a warning on first run:
 
-Please check our [Issue Tracker](https://github.com/Th3Gold3nRainbow/WinExhale/issues) to report bugs or request new features.
+- **100% Open Source & Auditable** — Every Win32 API call lives in `crates/winexhale-core/src/` with zero obfuscation, zero UPX packing, and zero telemetry.
+- **Native PE Metadata** — Release builds embed proper Windows VersionInfo (`ProductName`, `FileVersion`, `CompanyName`, `LegalCopyright`), icon resources, and an explicit UAC `requireAdministrator` manifest without PyInstaller self-extraction.
+- **Verify Locally** — You can audit the source and compile the exact binary yourself with `cargo build --release -p winexhale`.
 
 ---
 
-## 📄 License
+## License
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more information.
-
-<div align="center">
-  <sub>Made with ❤️ for the Windows open-source community.</sub>
-</div>
+Released under the [MIT License](LICENSE).  
+*Use responsibly — always create a Windows System Restore Point before making major system changes.*

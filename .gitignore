@@ -1,69 +1,26 @@
-# Byte-compiled / optimized / DLL files
+# Rust / Cargo build outputs
+/target/
+/src-tauri/gen/schemas/
+**/*.rs.bk
+*.pdb
+
+# Release & installer outputs (note: /dist/ is the tracked Tauri frontend source!)
+/installer_output/
+/release_artifacts/
+/SHA256SUMS.txt
+
+# Legacy Python local leftovers (if switching from legacy/v1-python)
 __pycache__/
 *.py[cod]
-*$py.class
+.venv/
+/build/
+/tests/__pycache__/
 
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# PyInstaller
-# Note: WinExhale.spec can be tracked in git, but temp spec files and cache should be ignored
-*.manifest
-dist/
-build/
-installer_output/
-*.spec.bak
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-cover/
-
-# Virtual Environments
-.env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
-
-# User / OS-specific configuration & runtime artifacts
+# Runtime / user artifacts
 winexhale_config.json
-smoke_result.txt
 *.log
 
-# IDEs and Editors
+# IDEs & OS files
 .idea/
 .vscode/
 *.swp

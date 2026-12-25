@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/winexhale-core",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+authors = ["WinExhale Project"]
+license = "MIT"
+repository = "https://github.com/Th3Gold3nRainbow/WinExhale"
+description = "WinExhale — Windows Debloater, Privacy & Performance Suite"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = false
+panic = "unwind"

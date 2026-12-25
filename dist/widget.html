@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>WinExhale Widget</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="widget-shell">
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <span class="status-dot" style="color: var(--crimson);"></span>
+        <span id="widget-title">Widget</span>
+      </div>
+      <div class="win-controls">
+        <button type="button" class="win-btn close" id="w-close" aria-label="Close">✕</button>
+      </div>
+    </header>
+    <main class="widget-body" id="widget-body"></main>
+  </div>
+
+  <dialog id="w-confirm-dialog" aria-labelledby="w-confirm-title">
+    <form method="dialog" class="dlg-inner">
+      <h1 class="dlg-title" id="w-confirm-title"></h1>
+      <p class="dlg-msg" id="w-confirm-msg"></p>
+      <div class="dlg-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary btn-sm" id="w-confirm-cancel" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger btn-sm" id="w-confirm-ok">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="widget.js"></script>
+</body>
+</html>

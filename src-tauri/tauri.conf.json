@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WinExhale",
+  "version": "2.0.0",
+  "identifier": "io.github.th3gold3nrainbow.winexhale",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "WinExhale 2.0.0",
+        "width": 1080,
+        "height": 700,
+        "minWidth": 880,
+        "minHeight": 580,
+        "center": true,
+        "decorations": false,
+        "transparent": false,
+        "backgroundColor": "#000000",
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "WinExhale Project",
+    "copyright": "Copyright (c) WinExhale Project (MIT License)",
+    "shortDescription": "Windows Debloater, Privacy & Performance Suite",
+    "longDescription": "Open-source Windows 10/11 debloater, privacy engine, DNS optimizer, startup manager, and safe deep cleaner with full backup and reversibility.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "languages": ["English", "French"],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}

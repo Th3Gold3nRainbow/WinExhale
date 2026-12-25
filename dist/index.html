@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>WinExhale 2.0.0</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Frameless GPU-accelerated Titlebar (instant 1-HWND drag) -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <img src="app_logo.png" alt="" class="titlebar-logo">
+        <span>WinExhale</span>
+        <span class="titlebar-ver" id="app-ver">v2.0.0</span>
+        <span class="titlebar-badge-admin" id="admin-badge">ADMIN</span>
+      </div>
+      <div class="win-controls">
+        <button type="button" class="win-btn" id="win-min" aria-label="Minimize">—</button>
+        <button type="button" class="win-btn" id="win-max" aria-label="Maximize">□</button>
+        <button type="button" class="win-btn close" id="win-close" aria-label="Close">✕</button>
+      </div>
+    </header>
+
+    <div class="workspace-grid">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <nav class="nav-scroll scroller" id="sidebar-nav" aria-label="Modules"></nav>
+
+        <div class="sidebar-dock">
+          <div class="nav-group-title" id="dock-widgets-title">QUICK WIDGETS</div>
+          <div class="widget-dock-row">
+            <button type="button" class="btn btn-cobalt btn-sm" id="dock-junk">↗ Junk</button>
+            <button type="button" class="btn btn-cobalt btn-sm" id="dock-dns">↗ DNS</button>
+          </div>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-pill" data-lang="en">EN</button>
+            <button type="button" class="lang-pill" data-lang="fr">FR</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Column -->
+      <main class="main-col">
+        <section class="cmd-bar">
+          <div class="cmd-title-wrap">
+            <h1 class="cmd-title" id="page-title">Debloat</h1>
+            <p class="cmd-desc" id="page-desc"></p>
+          </div>
+          <div class="cmd-actions">
+            <div class="status-pill" id="status-pill">
+              <span class="status-dot"></span>
+              <span id="status-text">READY</span>
+            </div>
+            <button type="button" class="btn btn-violet" id="btn-restore-point">🛡 Restore Point</button>
+          </div>
+        </section>
+
+        <section class="page-surface" id="page-surface"></section>
+
+        <section class="console-panel">
+          <div class="console-hdr">
+            <div class="console-title">
+              <span class="status-dot" style="color: var(--crimson);"></span>
+              <span id="console-title">Live Console</span>
+            </div>
+            <div class="action-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-console-toggle">Hide</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-console-clear">Clear</button>
+            </div>
+          </div>
+          <div class="console-body scroller" id="console-body" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Native Modal Confirmation Dialog (Modern Web Guidance) -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" class="dlg-inner">
+      <h1 class="dlg-title" id="confirm-title"></h1>
+      <p class="dlg-msg" id="confirm-msg"></p>
+      <div class="dlg-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary" id="confirm-cancel" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- First-launch Language Dialog -->
+  <dialog id="lang-dialog" aria-labelledby="lang-dlg-title">
+    <form method="dialog" class="dlg-inner">
+      <h1 class="dlg-title" id="lang-dlg-title">Choose your language / Choisissez votre langue</h1>
+      <p class="dlg-msg">You can switch EN / FR anytime from the sidebar.<br>Modifiable à tout moment depuis la barre latérale.</p>
+      <div class="dlg-actions" style="justify-content: stretch;">
+        <button type="submit" value="en" class="btn btn-primary" style="flex:1;" autofocus>English</button>
+        <button type="submit" value="fr" class="btn btn-violet" style="flex:1;">Français</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
