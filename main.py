@@ -166,8 +166,9 @@ DISABLED_SUBKEY = "WinExhale_Disabled"
 STARTUP_FOLDER = os.path.join(
     os.environ.get("APPDATA", ""),
     r"Microsoft\Windows\Start Menu\Programs\Startup")
-BACKUP_DIR = os.path.join(appdata_dir(), "StartupBackup")
-BACKUP_INDEX_PATH = os.path.join(appdata_dir(), "startup_backups.json")
+APPDATA_DIR = appdata_dir()
+BACKUP_DIR = os.path.join(APPDATA_DIR, "StartupBackup")
+BACKUP_INDEX_PATH = os.path.join(APPDATA_DIR, "startup_backups.json")
 FOLDER_EXTS = (".lnk", ".exe", ".bat", ".cmd", ".vbs", ".js", ".ps1", ".com")
 
 # ------------------------------------------------------------- elevation ----
@@ -195,6 +196,21 @@ def relaunch_elevated():
 
 # ------------------------------------------------------------ subprocess -----
 
+class _GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", ctypes.c_ulong),
+        ("Data2", ctypes.c_ushort),
+        ("Data3", ctypes.c_ushort),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+# FOLDERID_LocalAppData = {F1B32785-6FBA-4FCF-9D55-7B8E7F157091}
+_FOLDERID_LOCAL_APPDATA = _GUID(
+    0xF1B32785, 0x6FBA, 0x4FCF,
+    (ctypes.c_ubyte * 8)(0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91),
+)
+
 _SYSTEM_EXE_RELPATHS = {
     "powershell.exe": os.path.join("System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
     "reg.exe": os.path.join("System32", "reg.exe"),
@@ -205,9 +221,53 @@ _SYSTEM_EXE_RELPATHS = {
 }
 
 
+def get_windows_dir():
+    """Return the Windows directory via GetSystemWindowsDirectoryW (never env vars)."""
+    kernel32 = ctypes.windll.kernel32
+    fn = kernel32.GetSystemWindowsDirectoryW
+    fn.argtypes = [ctypes.c_wchar_p, ctypes.c_uint]
+    fn.restype = ctypes.c_uint
+    size = 260
+    while True:
+        buf = ctypes.create_unicode_buffer(size)
+        n = fn(buf, size)
+        if n == 0:
+            raise OSError("GetSystemWindowsDirectoryW failed")
+        if n < size:
+            return buf.value
+        size = n + 1
+
+
+def get_known_local_appdata():
+    """Return LocalAppData via SHGetKnownFolderPath (never env vars)."""
+    shell32 = ctypes.windll.shell32
+    ole32 = ctypes.windll.ole32
+    sh_fn = shell32.SHGetKnownFolderPath
+    sh_fn.argtypes = [
+        ctypes.POINTER(_GUID),
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    sh_fn.restype = ctypes.c_long
+    free_fn = ole32.CoTaskMemFree
+    free_fn.argtypes = [ctypes.c_void_p]
+    free_fn.restype = None
+
+    path_ptr = ctypes.c_void_p()
+    hr = sh_fn(ctypes.byref(_FOLDERID_LOCAL_APPDATA), 0, None, ctypes.byref(path_ptr))
+    try:
+        if hr != 0 or not path_ptr.value:
+            return None
+        return ctypes.wstring_at(path_ptr.value)
+    finally:
+        if path_ptr.value:
+            free_fn(path_ptr)
+
+
 def system_exe(name):
-    """Resolve a Windows system executable to its absolute path under %SystemRoot%."""
-    sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    """Resolve a Windows system executable to its absolute path under the Windows directory."""
+    sys_root = get_windows_dir()
     key = name.lower()
     if not key.endswith(".exe"):
         key += ".exe"
@@ -216,48 +276,29 @@ def system_exe(name):
 
 
 def resolve_winget():
-    """Locate winget.exe without searching the application directory or CWD."""
-    forbidden = set()
-    for d in (
-        os.getcwd(),
-        base_dir(),
-        os.path.dirname(os.path.abspath(sys.executable)),
-        getattr(sys, "_MEIPASS", None),
-    ):
-        if d:
-            try:
-                forbidden.add(os.path.normcase(os.path.abspath(d)))
-            except OSError:
-                pass
-
-    candidates = []
-    local_appdata = os.environ.get("LOCALAPPDATA", "")
-    if local_appdata:
-        candidates.append(os.path.join(local_appdata, "Microsoft", "WindowsApps"))
-    for entry in os.environ.get("PATH", "").split(os.pathsep):
-        cleaned = entry.strip().strip('"')
-        if not cleaned or cleaned in (".", "./", ".\\") or not os.path.isabs(cleaned):
-            continue
-        candidates.append(cleaned)
-
-    seen = set()
-    for directory in candidates:
-        try:
-            norm_dir = os.path.normcase(os.path.abspath(directory))
-        except OSError:
-            continue
-        if norm_dir in forbidden or norm_dir in seen:
-            continue
-        seen.add(norm_dir)
-        exe_path = os.path.join(directory, "winget.exe")
-        if os.path.isfile(exe_path):
-            return os.path.abspath(exe_path)
+    """Locate winget.exe exclusively inside <LocalAppData>\\Microsoft\\WindowsApps."""
+    local_appdata = get_known_local_appdata()
+    if not local_appdata:
+        return None
+    exe_path = os.path.join(local_appdata, "Microsoft", "WindowsApps", "winget.exe")
+    if os.path.isfile(exe_path):
+        return os.path.abspath(exe_path)
     return None
 
 
+_PS_SINGLE_QUOTES = ("'", "\u2018", "\u2019", "\u201a", "\u201b")
+
+
 def ps_quote(value):
-    """Quote a string safely as a PowerShell single-quoted literal."""
-    return "'" + str(value).replace("'", "''") + "'"
+    """Quote a string safely as a PowerShell single-quoted literal.
+
+    Doubles ASCII apostrophe and Unicode single-quote variants recognized by
+    PowerShell's lexer (U+2018, U+2019, U+201A, U+201B).
+    """
+    text = str(value)
+    for ch in _PS_SINGLE_QUOTES:
+        text = text.replace(ch, ch * 2)
+    return "'" + text + "'"
 
 
 def run_powershell(script, timeout=600):
@@ -1168,6 +1209,44 @@ def _validate_direct_child(parent_dir, candidate_path):
     return cand_abs
 
 
+def _is_path_reparse_point(path):
+    """Return True if path exists and is a symlink, junction, or reparse point."""
+    if not path:
+        return False
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return _is_reparse_or_link(st)
+
+
+def _assert_safe_startup_dirs():
+    """Refuse operation if STARTUP_FOLDER, BACKUP_DIR, or %APPDATA%\\WinExhale is a reparse point."""
+    dirs_to_check = [
+        ("STARTUP_FOLDER", STARTUP_FOLDER),
+        ("BACKUP_DIR", BACKUP_DIR),
+        ("APPDATA_DIR", APPDATA_DIR),
+    ]
+    for path_var in (BACKUP_DIR, BACKUP_INDEX_PATH):
+        if path_var:
+            parent = os.path.dirname(os.path.abspath(path_var))
+            dirs_to_check.append(("APPDATA_PARENT", parent))
+    seen = set()
+    for label, dpath in dirs_to_check:
+        if not dpath:
+            continue
+        norm = os.path.normcase(os.path.abspath(dpath))
+        if norm in seen:
+            continue
+        seen.add(norm)
+        if _is_path_reparse_point(dpath):
+            raise ValueError(f"Refusing to operate on reparse point ({label}): {dpath}")
+    if BACKUP_INDEX_PATH and _is_path_reparse_point(BACKUP_INDEX_PATH):
+        raise ValueError(f"Refusing to operate on reparse point (BACKUP_INDEX_PATH): {BACKUP_INDEX_PATH}")
+
+
 def _move_no_overwrite(src, dst):
     """Move src to dst without ever overwriting an existing destination file."""
     if os.path.lexists(dst):
@@ -1205,6 +1284,7 @@ def save_backup_index(entries):
 
 def scan_startup_items():
     """Collect autorun entries from HKCU/HKLM Run keys and startup folder."""
+    _assert_safe_startup_dirs()
     items = []
     hives = (
         ("HKCU", winreg.HKEY_CURRENT_USER, RUN_KEY_HKCU),
@@ -1272,7 +1352,9 @@ def startup_toggle_registry(item, disable):
 
 
 def startup_toggle_folder(item, disable):
+    _assert_safe_startup_dirs()
     os.makedirs(BACKUP_DIR, exist_ok=True)
+    _assert_safe_startup_dirs()
     index = load_backup_index()
     name = item.get("name", "")
     if not _is_safe_startup_filename(name):
@@ -1281,6 +1363,9 @@ def startup_toggle_folder(item, disable):
         src = _validate_direct_child(STARTUP_FOLDER, os.path.join(STARTUP_FOLDER, name))
         if not src:
             raise ValueError(f"Invalid startup source path: {name!r}")
+        src_st = os.lstat(src)
+        if _is_reparse_or_link(src_st) or not stat.S_ISREG(src_st.st_mode):
+            raise ValueError(f"Refusing to disable non-regular startup file: {name!r}")
         dst = _validate_direct_child(BACKUP_DIR, os.path.join(BACKUP_DIR, name))
         if not dst:
             raise ValueError(f"Invalid backup destination path: {name!r}")
@@ -1309,9 +1394,7 @@ def startup_toggle_folder(item, disable):
         if not dst:
             raise ValueError(f"Refusing to restore outside startup folder: {raw_dst!r}")
         os.makedirs(STARTUP_FOLDER, exist_ok=True)
-        startup_st = os.lstat(STARTUP_FOLDER)
-        if _is_reparse_or_link(startup_st) or not stat.S_ISDIR(startup_st.st_mode):
-            raise ValueError("Startup folder is invalid or a reparse point")
+        _assert_safe_startup_dirs()
         _move_no_overwrite(src, dst)
         index.remove(entry)
     save_backup_index(index)
@@ -1503,7 +1586,7 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _scan_worker(self):
         total = 0
-        temp_dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
+        temp_dirs = [tempfile.gettempdir(), os.path.join(get_windows_dir(), "Temp")]
         for d in temp_dirs:
             total += scan_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
         for d in (shader_cache_dirs() or []):
@@ -1523,7 +1606,7 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _clean_worker(self):
         freed = 0
-        temp_dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
+        temp_dirs = [tempfile.gettempdir(), os.path.join(get_windows_dir(), "Temp")]
         for d in temp_dirs:
             f, _, _ = clean_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
             freed += f
@@ -2765,7 +2848,7 @@ class WinExhaleApp(ctk.CTk):
             groups.append(("clean_user_temp", [tempfile.gettempdir()], TEMP_MIN_AGE_SECONDS, True))
         if "win_temp" in keys:
             groups.append(("clean_win_temp",
-                           [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")],
+                           [os.path.join(get_windows_dir(), "Temp")],
                            TEMP_MIN_AGE_SECONDS, True))
         if "shader" in keys:
             dirs = shader_cache_dirs()

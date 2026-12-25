@@ -19,7 +19,7 @@ import main as app_main
 
 def _create_junction(link_path, target_path):
     """Create an NTFS directory junction inside a temporary test folder."""
-    cmd_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    cmd_exe = app_main.system_exe("cmd.exe")
     proc = subprocess.run(
         [cmd_exe, "/c", "mklink", "/J", link_path, target_path],
         capture_output=True,
@@ -138,18 +138,35 @@ class TestJunctionAndCleaningSafety(unittest.TestCase):
 
 
 class TestSystemExeAndWingetResolution(unittest.TestCase):
-    def test_system_exe_resolves_absolute_paths_under_systemroot(self):
-        fake_root = r"D:\FakeWindows"
-        with mock.patch.dict(os.environ, {"SystemRoot": fake_root}, clear=False):
+    def test_get_windows_dir_and_system_exe_ignore_falsified_systemroot(self):
+        real_win = app_main.get_windows_dir()
+        self.assertTrue(os.path.isdir(real_win))
+
+        fake_root = r"D:\EvilFakeWindows"
+        with mock.patch.dict(os.environ, {"SystemRoot": fake_root, "WINDIR": fake_root}, clear=False):
             self.assertEqual(
-                app_main.system_exe("powershell.exe"),
-                os.path.join(fake_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+                os.path.normcase(app_main.get_windows_dir()),
+                os.path.normcase(real_win),
+            )
+            self.assertFalse(app_main.get_windows_dir().lower().startswith(fake_root.lower()))
+
+            ps_path = app_main.system_exe("powershell.exe")
+            self.assertEqual(
+                os.path.normcase(ps_path),
+                os.path.normcase(os.path.join(real_win, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")),
             )
             for tool in ("reg.exe", "powercfg.exe", "ipconfig.exe", "ping.exe", "netsh.exe"):
+                resolved = app_main.system_exe(tool)
                 self.assertEqual(
-                    app_main.system_exe(tool),
-                    os.path.join(fake_root, "System32", tool),
+                    os.path.normcase(resolved),
+                    os.path.normcase(os.path.join(real_win, "System32", tool)),
                 )
+
+    def test_no_systemroot_or_windir_env_usage_in_main_py(self):
+        with open(os.path.join(REPO_ROOT, "main.py"), "r", encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("SystemRoot", source)
+        self.assertNotIn("WINDIR", source)
 
     def test_run_powershell_uses_absolute_system_exe(self):
         with mock.patch.object(app_main.subprocess, "run") as m_run:
@@ -161,37 +178,46 @@ class TestSystemExeAndWingetResolution(unittest.TestCase):
             self.assertEqual(called_cmd[0], app_main.system_exe("powershell.exe"))
             self.assertTrue(os.path.isabs(called_cmd[0]))
 
-    def test_resolve_winget_ignores_app_dir_and_cwd(self):
-        with tempfile.TemporaryDirectory(prefix="winexhale_test_winget_") as root:
-            app_dir = os.path.join(root, "downloads_app_dir")
-            safe_dir = os.path.join(root, "trusted_bin")
-            fake_local = os.path.join(root, "empty_localappdata")
-            os.makedirs(app_dir)
-            os.makedirs(safe_dir)
-            os.makedirs(fake_local)
+    def test_resolve_winget_uses_known_folder_only_and_ignores_path_and_env(self):
+        real_local = app_main.get_known_local_appdata()
+        self.assertTrue(real_local and os.path.isdir(real_local))
 
-            planted = os.path.join(app_dir, "winget.exe")
-            trusted = os.path.join(safe_dir, "winget.exe")
-            for p in (planted, trusted):
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_winget_") as root:
+            path_dir = os.path.join(root, "path_bin")
+            env_local = os.path.join(root, "fake_env_local")
+            env_winapps = os.path.join(env_local, "Microsoft", "WindowsApps")
+            known_local = os.path.join(root, "known_local")
+            known_winapps = os.path.join(known_local, "Microsoft", "WindowsApps")
+            for d in (path_dir, env_winapps, known_winapps):
+                os.makedirs(d)
+
+            planted_in_path = os.path.join(path_dir, "winget.exe")
+            planted_in_env_local = os.path.join(env_winapps, "winget.exe")
+            for p in (planted_in_path, planted_in_env_local):
                 with open(p, "wb") as fh:
                     fh.write(b"MZ")
 
-            env_patch = {
-                "LOCALAPPDATA": fake_local,
-                "PATH": os.pathsep.join([".", app_dir, safe_dir]),
-            }
-            with mock.patch.dict(os.environ, env_patch, clear=False), \
-                 mock.patch.object(app_main, "base_dir", return_value=app_dir), \
-                 mock.patch.object(os, "getcwd", return_value=app_dir):
-                resolved = app_main.resolve_winget()
-                self.assertEqual(os.path.normcase(resolved), os.path.normcase(os.path.abspath(trusted)))
+            # Verify real SHGetKnownFolderPath ignores tampered LOCALAPPDATA env var
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": env_local}, clear=False):
+                self.assertEqual(
+                    os.path.normcase(app_main.get_known_local_appdata()),
+                    os.path.normcase(real_local),
+                )
 
-            # If only the planted copy exists in app_dir/CWD, resolve_winget must return None
-            env_only_planted = {"LOCALAPPDATA": fake_local, "PATH": os.pathsep.join([".", app_dir])}
-            with mock.patch.dict(os.environ, env_only_planted, clear=False), \
-                 mock.patch.object(app_main, "base_dir", return_value=app_dir), \
-                 mock.patch.object(os, "getcwd", return_value=app_dir):
+            # With known LocalAppData having no winget.exe, PATH and env LOCALAPPDATA must be ignored
+            env_patch = {"LOCALAPPDATA": env_local, "PATH": path_dir}
+            with mock.patch.dict(os.environ, env_patch, clear=False), \
+                 mock.patch.object(app_main, "get_known_local_appdata", return_value=known_local):
                 self.assertIsNone(app_main.resolve_winget())
+
+            # Once winget.exe exists inside <known LocalAppData>\Microsoft\WindowsApps, it is returned
+            known_winget = os.path.join(known_winapps, "winget.exe")
+            with open(known_winget, "wb") as fh:
+                fh.write(b"MZ")
+            with mock.patch.dict(os.environ, env_patch, clear=False), \
+                 mock.patch.object(app_main, "get_known_local_appdata", return_value=known_local):
+                resolved = app_main.resolve_winget()
+                self.assertEqual(os.path.normcase(resolved), os.path.normcase(os.path.abspath(known_winget)))
 
     def test_no_bare_system_binary_names_in_main_py(self):
         with open(os.path.join(REPO_ROOT, "main.py"), "r", encoding="utf-8") as fh:
@@ -221,10 +247,11 @@ class TestSystemExeAndWingetResolution(unittest.TestCase):
 class TestStartupBackupHardening(unittest.TestCase):
     def test_malicious_startup_backup_json_rejected_and_no_overwrite(self):
         with tempfile.TemporaryDirectory(prefix="winexhale_test_startup_") as root:
+            appdata_winexhale = os.path.join(root, "WinExhale")
             startup_dir = os.path.join(root, "Startup")
-            backup_dir = os.path.join(root, "StartupBackup")
+            backup_dir = os.path.join(appdata_winexhale, "StartupBackup")
             outside_dir = os.path.join(root, "SystemTarget")
-            index_path = os.path.join(root, "startup_backups.json")
+            index_path = os.path.join(appdata_winexhale, "startup_backups.json")
             os.makedirs(startup_dir)
             os.makedirs(backup_dir)
             os.makedirs(outside_dir)
@@ -250,7 +277,8 @@ class TestStartupBackupHardening(unittest.TestCase):
                 {"file": "payload.lnk", "from": existing_startup},
             ]
 
-            with mock.patch.object(app_main, "STARTUP_FOLDER", startup_dir), \
+            with mock.patch.object(app_main, "APPDATA_DIR", appdata_winexhale), \
+                 mock.patch.object(app_main, "STARTUP_FOLDER", startup_dir), \
                  mock.patch.object(app_main, "BACKUP_DIR", backup_dir), \
                  mock.patch.object(app_main, "BACKUP_INDEX_PATH", index_path):
                 # Test 1: path separator in name
@@ -306,41 +334,151 @@ class TestStartupBackupHardening(unittest.TestCase):
                 with open(legit_src, "rb") as fh:
                     self.assertEqual(fh.read(), b"LEGIT_DATA")
 
+    def test_refuses_reparse_point_for_startup_backup_or_appdata_dirs(self):
+        """Real NTFS junctions on STARTUP_FOLDER, BACKUP_DIR, or %APPDATA%\\WinExhale must be refused."""
+        # Case A: STARTUP_FOLDER is a junction
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_junc_startup_") as root:
+            target = os.path.join(root, "target_startup")
+            appdata = os.path.join(root, "WinExhale")
+            backup = os.path.join(appdata, "StartupBackup")
+            index_path = os.path.join(appdata, "startup_backups.json")
+            startup_junc = os.path.join(root, "StartupJunction")
+            os.makedirs(target)
+            os.makedirs(backup)
+            _create_junction(startup_junc, target)
+
+            with open(os.path.join(target, "app.lnk"), "wb") as fh:
+                fh.write(b"TARGET_FILE")
+            with open(os.path.join(backup, "saved.lnk"), "wb") as fh:
+                fh.write(b"SAVED_FILE")
+            with open(index_path, "w", encoding="utf-8") as fh:
+                json.dump([{"file": "saved.lnk", "from": os.path.join(startup_junc, "saved.lnk")}], fh)
+
+            with mock.patch.object(app_main, "APPDATA_DIR", appdata), \
+                 mock.patch.object(app_main, "STARTUP_FOLDER", startup_junc), \
+                 mock.patch.object(app_main, "BACKUP_DIR", backup), \
+                 mock.patch.object(app_main, "BACKUP_INDEX_PATH", index_path), \
+                 mock.patch.object(app_main.winreg, "OpenKey", side_effect=OSError("mocked")):
+                with self.assertRaises(ValueError):
+                    app_main.scan_startup_items()
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "app.lnk", "disabled": False}, True)
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "saved.lnk", "disabled": True}, False)
+            self.assertTrue(os.path.isfile(os.path.join(target, "app.lnk")))
+            self.assertTrue(os.path.isfile(os.path.join(backup, "saved.lnk")))
+
+        # Case B: BACKUP_DIR is a junction
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_junc_backup_") as root:
+            target = os.path.join(root, "target_backup")
+            appdata = os.path.join(root, "WinExhale")
+            startup = os.path.join(root, "Startup")
+            backup_junc = os.path.join(appdata, "StartupBackup")
+            index_path = os.path.join(appdata, "startup_backups.json")
+            os.makedirs(target)
+            os.makedirs(appdata)
+            os.makedirs(startup)
+            _create_junction(backup_junc, target)
+
+            with open(os.path.join(startup, "app.lnk"), "wb") as fh:
+                fh.write(b"STARTUP_FILE")
+            with open(os.path.join(target, "saved.lnk"), "wb") as fh:
+                fh.write(b"SAVED_FILE")
+            with open(index_path, "w", encoding="utf-8") as fh:
+                json.dump([{"file": "saved.lnk", "from": os.path.join(startup, "saved.lnk")}], fh)
+
+            with mock.patch.object(app_main, "APPDATA_DIR", appdata), \
+                 mock.patch.object(app_main, "STARTUP_FOLDER", startup), \
+                 mock.patch.object(app_main, "BACKUP_DIR", backup_junc), \
+                 mock.patch.object(app_main, "BACKUP_INDEX_PATH", index_path), \
+                 mock.patch.object(app_main.winreg, "OpenKey", side_effect=OSError("mocked")):
+                with self.assertRaises(ValueError):
+                    app_main.scan_startup_items()
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "app.lnk", "disabled": False}, True)
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "saved.lnk", "disabled": True}, False)
+            self.assertTrue(os.path.isfile(os.path.join(startup, "app.lnk")))
+            self.assertTrue(os.path.isfile(os.path.join(target, "saved.lnk")))
+
+        # Case C: %APPDATA%\WinExhale itself is a junction
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_junc_appdata_") as root:
+            target_appdata = os.path.join(root, "target_appdata")
+            target_backup = os.path.join(target_appdata, "StartupBackup")
+            startup = os.path.join(root, "Startup")
+            appdata_junc = os.path.join(root, "WinExhale")
+            os.makedirs(target_backup)
+            os.makedirs(startup)
+            _create_junction(appdata_junc, target_appdata)
+
+            backup_under_junc = os.path.join(appdata_junc, "StartupBackup")
+            index_under_junc = os.path.join(appdata_junc, "startup_backups.json")
+            with open(os.path.join(startup, "app.lnk"), "wb") as fh:
+                fh.write(b"STARTUP_FILE")
+            with open(os.path.join(target_backup, "saved.lnk"), "wb") as fh:
+                fh.write(b"SAVED_FILE")
+            with open(os.path.join(target_appdata, "startup_backups.json"), "w", encoding="utf-8") as fh:
+                json.dump([{"file": "saved.lnk", "from": os.path.join(startup, "saved.lnk")}], fh)
+
+            with mock.patch.object(app_main, "APPDATA_DIR", appdata_junc), \
+                 mock.patch.object(app_main, "STARTUP_FOLDER", startup), \
+                 mock.patch.object(app_main, "BACKUP_DIR", backup_under_junc), \
+                 mock.patch.object(app_main, "BACKUP_INDEX_PATH", index_under_junc), \
+                 mock.patch.object(app_main.winreg, "OpenKey", side_effect=OSError("mocked")):
+                with self.assertRaises(ValueError):
+                    app_main.scan_startup_items()
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "app.lnk", "disabled": False}, True)
+                with self.assertRaises(ValueError):
+                    app_main.startup_toggle_folder({"source": "Folder", "name": "saved.lnk", "disabled": True}, False)
+            self.assertTrue(os.path.isfile(os.path.join(startup, "app.lnk")))
+            self.assertTrue(os.path.isfile(os.path.join(target_backup, "saved.lnk")))
+
 
 class TestAdapterNameEscaping(unittest.TestCase):
-    def test_ps_quote_and_dns_commands_with_apostrophe(self):
-        adapter = "Bob's Wi-Fi'; Start-Process calc; '"
+    def test_ps_quote_doubles_ascii_and_unicode_single_quotes(self):
+        adapter = "Bob's \u2018a\u2019b\u201ac\u201bd"
         quoted = app_main.ps_quote(adapter)
-        self.assertEqual(quoted, "'Bob''s Wi-Fi''; Start-Process calc; '''")
+        expected = "'Bob''s \u2018\u2018a\u2019\u2019b\u201a\u201ac\u201b\u201bd'"
+        self.assertEqual(quoted, expected)
 
         set_cmd = app_main.ps_set_dns(adapter, "1.1.1.1", "1.0.0.1")
-        self.assertIn(f"-InterfaceAlias {quoted}", set_cmd)
+        self.assertIn(f"-InterfaceAlias {expected}", set_cmd)
         self.assertIn("-ServerAddresses @('1.1.1.1', '1.0.0.1')", set_cmd)
 
         reset_cmd = app_main.ps_reset_dns(adapter)
-        self.assertIn(f"-InterfaceAlias {quoted}", reset_cmd)
+        self.assertIn(f"-InterfaceAlias {expected}", reset_cmd)
         self.assertIn("-ResetServerAddresses", reset_cmd)
 
-    def test_powershell_parser_treats_quoted_adapter_as_single_literal(self):
-        """Verify using real PowerShell tokenizer (no execution) that payload is a single string token."""
-        adapter = "Bob's Wi-Fi'; Start-Process calc; $(whoami)"
+    def _assert_powershell_tokenizes_single_command(self, adapter):
+        """Verify using real PowerShell PSParser (static tokenization only) that payload stays one string token."""
         ps_cmd = app_main.ps_set_dns(adapter, "1.1.1.1", "1.0.0.1")
-        # Parse with PowerShell's built-in PSParser (static tokenization only, never executes ps_cmd)
+        expected_codes = ",".join(str(ord(c)) for c in adapter)
         inspector = (
             "$errors = $null\n"
             f"$code = {app_main.ps_quote(ps_cmd)}\n"
             "$tokens = [System.Management.Automation.PSParser]::Tokenize($code, [ref]$errors)\n"
-            "if ($errors.Count -gt 0) { Write-Output ('ERR:' + $errors.Count); exit 1 }\n"
+            "Write-Output ('ERR:' + $errors.Count)\n"
             "$cmds = @($tokens | Where-Object { $_.Type -eq 'Command' } | Select-Object -ExpandProperty Content)\n"
             "Write-Output ('CMDS:' + ($cmds -join ','))\n"
             "$strs = @($tokens | Where-Object { $_.Type -eq 'String' } | Select-Object -ExpandProperty Content)\n"
-            "Write-Output ('STR0:' + $strs[0])\n"
+            "$codes = @($strs[0].ToCharArray() | ForEach-Object { [int]$_ }) -join ','\n"
+            "Write-Output ('CODES:' + $codes)\n"
         )
         rc, out = app_main.run_powershell(inspector, timeout=15)
         self.assertEqual(rc, 0, f"PSParser failed: {out}")
         lines = [line.strip() for line in out.splitlines() if line.strip()]
-        self.assertIn("CMDS:Set-DnsClientServerAddress", lines)
-        self.assertIn(f"STR0:{adapter}", lines)
+        self.assertIn("ERR:0", lines, f"PowerShell syntax errors: {out}")
+        self.assertIn("CMDS:Set-DnsClientServerAddress", lines, f"Unexpected commands tokenized: {out}")
+        self.assertIn(f"CODES:{expected_codes}", lines, f"String token content mismatch: {out}")
+
+    def test_powershell_parser_treats_ascii_apostrophe_payload_as_single_literal(self):
+        self._assert_powershell_tokenizes_single_command("Bob's Wi-Fi'; Start-Process calc; $(whoami)")
+
+    def test_powershell_parser_treats_u2019_and_unicode_quotes_payload_as_single_literal(self):
+        self._assert_powershell_tokenizes_single_command(
+            "Bob\u2019s Wi-Fi\u2019; Start-Process calc; \u2018x\u201ay\u201bz"
+        )
 
 
 if __name__ == "__main__":
