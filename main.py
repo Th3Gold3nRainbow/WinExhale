@@ -21,12 +21,14 @@ Runtime requirements:  pip install customtkinter pillow pywin32
 
 import ctypes
 from ctypes import wintypes
+import errno
 import json
 import os
 import queue
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -193,9 +195,74 @@ def relaunch_elevated():
 
 # ------------------------------------------------------------ subprocess -----
 
+_SYSTEM_EXE_RELPATHS = {
+    "powershell.exe": os.path.join("System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    "reg.exe": os.path.join("System32", "reg.exe"),
+    "powercfg.exe": os.path.join("System32", "powercfg.exe"),
+    "ipconfig.exe": os.path.join("System32", "ipconfig.exe"),
+    "ping.exe": os.path.join("System32", "ping.exe"),
+    "netsh.exe": os.path.join("System32", "netsh.exe"),
+}
+
+
+def system_exe(name):
+    """Resolve a Windows system executable to its absolute path under %SystemRoot%."""
+    sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    key = name.lower()
+    if not key.endswith(".exe"):
+        key += ".exe"
+    rel = _SYSTEM_EXE_RELPATHS.get(key, os.path.join("System32", key))
+    return os.path.join(sys_root, rel)
+
+
+def resolve_winget():
+    """Locate winget.exe without searching the application directory or CWD."""
+    forbidden = set()
+    for d in (
+        os.getcwd(),
+        base_dir(),
+        os.path.dirname(os.path.abspath(sys.executable)),
+        getattr(sys, "_MEIPASS", None),
+    ):
+        if d:
+            try:
+                forbidden.add(os.path.normcase(os.path.abspath(d)))
+            except OSError:
+                pass
+
+    candidates = []
+    local_appdata = os.environ.get("LOCALAPPDATA", "")
+    if local_appdata:
+        candidates.append(os.path.join(local_appdata, "Microsoft", "WindowsApps"))
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        cleaned = entry.strip().strip('"')
+        if not cleaned or cleaned in (".", "./", ".\\") or not os.path.isabs(cleaned):
+            continue
+        candidates.append(cleaned)
+
+    seen = set()
+    for directory in candidates:
+        try:
+            norm_dir = os.path.normcase(os.path.abspath(directory))
+        except OSError:
+            continue
+        if norm_dir in forbidden or norm_dir in seen:
+            continue
+        seen.add(norm_dir)
+        exe_path = os.path.join(directory, "winget.exe")
+        if os.path.isfile(exe_path):
+            return os.path.abspath(exe_path)
+    return None
+
+
+def ps_quote(value):
+    """Quote a string safely as a PowerShell single-quoted literal."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def run_powershell(script, timeout=600):
     """Run a PowerShell snippet, return (returncode, merged_output)."""
-    cmd = ["powershell", "-NoProfile", "-NonInteractive",
+    cmd = [system_exe("powershell.exe"), "-NoProfile", "-NonInteractive",
            "-ExecutionPolicy", "Bypass", "-Command", script]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
@@ -839,13 +906,13 @@ APP_PACKAGES = [
 # ------------------------------------------------------- script builders ----
 
 def ps_remove_appx(pattern):
-    p = pattern
+    quoted = ps_quote(f"*{pattern}*")
     return (
         "$ErrorActionPreference = 'Continue'\n"
-        f"$pkgs = Get-AppxPackage -Name '*{p}*' -ErrorAction SilentlyContinue\n"
+        f"$pkgs = Get-AppxPackage -Name {quoted} -ErrorAction SilentlyContinue\n"
         "if (-not $pkgs) { Write-Output 'RESULT_NOT_FOUND'; exit 0 }\n"
         "$pkgs | Remove-AppxPackage -ErrorAction Continue\n"
-        f"$remaining = @(Get-AppxPackage -Name '*{p}*' -ErrorAction SilentlyContinue).Count\n"
+        f"$remaining = @(Get-AppxPackage -Name {quoted} -ErrorAction SilentlyContinue).Count\n"
         "if ($remaining -eq 0) { Write-Output 'RESULT_REMOVED' }\n"
         "else { Write-Output ('RESULT_PARTIAL:' + $remaining) }\n"
     )
@@ -853,15 +920,29 @@ def ps_remove_appx(pattern):
 
 def ps_service(name, disable=True):
     startup = "Disabled" if disable else "Automatic"
-    stop_line = f"try {{ Stop-Service -Name '{name}' -Force -ErrorAction SilentlyContinue }} catch {{}}\n"
-    start_line = f"try {{ Start-Service -Name '{name}' -ErrorAction SilentlyContinue }} catch {{}}\n"
+    qname = ps_quote(name)
+    qok = ps_quote(f"SVC_OK:{name}")
+    qerr_prefix = ps_quote(f"SVC_ERR:{name}:")
+    stop_line = f"try {{ Stop-Service -Name {qname} -Force -ErrorAction SilentlyContinue }} catch {{}}\n"
+    start_line = f"try {{ Start-Service -Name {qname} -ErrorAction SilentlyContinue }} catch {{}}\n"
     return (
         (stop_line if disable else "")
-        + f"try {{ Set-Service -Name '{name}' -StartupType {startup} -ErrorAction Stop; "
-        f"Write-Output 'SVC_OK:{name}' }}\n"
-        f"catch {{ Write-Output ('SVC_ERR:{name}:' + $_.Exception.Message) }}\n"
+        + f"try {{ Set-Service -Name {qname} -StartupType {startup} -ErrorAction Stop; "
+        f"Write-Output {qok} }}\n"
+        f"catch {{ Write-Output ({qerr_prefix} + $_.Exception.Message) }}\n"
         + ("" if disable else start_line)
     )
+
+
+def ps_set_dns(adapter, primary, secondary):
+    return (
+        f"Set-DnsClientServerAddress -InterfaceAlias {ps_quote(adapter)} "
+        f"-ServerAddresses @({ps_quote(primary)}, {ps_quote(secondary)}) -ErrorAction Stop"
+    )
+
+
+def ps_reset_dns(adapter):
+    return f"Set-DnsClientServerAddress -InterfaceAlias {ps_quote(adapter)} -ResetServerAddresses -ErrorAction Stop"
 
 
 def ps_restore_point():
@@ -876,27 +957,161 @@ def ps_restore_point():
 
 # ------------------------------------------------------------- cleaning -----
 
-def clean_directory(path):
-    """Delete everything inside a directory; return (freed_bytes, removed, failed)."""
-    freed = removed = failed = 0
-    if not os.path.isdir(path):
-        return freed, removed, failed
-    for dirpath, _dirnames, filenames in os.walk(path):
-        for fname in filenames:
-            fpath = os.path.join(dirpath, fname)
+_REPARSE_ATTR = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+TEMP_MIN_AGE_SECONDS = 24 * 3600
+
+
+def _is_reparse_or_link(st):
+    """Return True if lstat metadata denotes a symlink, junction, or reparse point."""
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    return bool(getattr(st, "st_file_attributes", 0) & _REPARSE_ATTR)
+
+
+def _temp_dir_norms():
+    norms = set()
+    for raw in (tempfile.gettempdir(), os.environ.get("TEMP"), os.environ.get("TMP")):
+        if raw:
             try:
-                size = os.path.getsize(fpath)
-                os.remove(fpath)
-                freed += size
-                removed += 1
-            except OSError:
-                failed += 1
-    for dirpath, dirnames, _files in os.walk(path, topdown=False):
-        for dname in dirnames:                       # sweep now-empty subfolders
-            try:
-                os.rmdir(os.path.join(dirpath, dname))
+                norms.add(os.path.normcase(os.path.abspath(raw)))
+                norms.add(os.path.normcase(os.path.realpath(raw)))
             except OSError:
                 pass
+    return norms
+
+
+def _is_excluded_clean_dir(path, temp_norms=None, is_temp_root=False):
+    """Return True for sys._MEIPASS and _MEI* directories inside %TEMP%."""
+    try:
+        norm_abs = os.path.normcase(os.path.abspath(path))
+    except OSError:
+        return True
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        try:
+            if norm_abs == os.path.normcase(os.path.abspath(meipass)):
+                return True
+            if os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.realpath(meipass)):
+                return True
+        except OSError:
+            pass
+    name = os.path.basename(norm_abs)
+    if name.startswith("_mei"):
+        if is_temp_root:
+            return True
+        if temp_norms is None:
+            temp_norms = _temp_dir_norms()
+        parent_abs = os.path.normcase(os.path.dirname(norm_abs))
+        if parent_abs in temp_norms:
+            return True
+        try:
+            parent_real = os.path.normcase(os.path.realpath(os.path.dirname(path)))
+            if parent_real in temp_norms:
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def scan_directory(path, min_age_seconds=0, is_temp=False):
+    """Sum size of eligible files without crossing junctions, symlinks, or reparse points."""
+    try:
+        root_st = os.lstat(path)
+    except OSError:
+        return 0
+    if _is_reparse_or_link(root_st) or not stat.S_ISDIR(root_st.st_mode):
+        return 0
+    temp_norms = _temp_dir_norms()
+    if _is_excluded_clean_dir(path, temp_norms=temp_norms, is_temp_root=False):
+        return 0
+
+    cutoff = (time.time() - min_age_seconds) if min_age_seconds > 0 else None
+    total = 0
+    stack = [(path, is_temp)]
+    while stack:
+        cur_dir, cur_is_temp_root = stack.pop()
+        try:
+            with os.scandir(cur_dir) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                st = os.lstat(entry.path)
+            except OSError:
+                continue
+            if _is_reparse_or_link(st):
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if _is_excluded_clean_dir(entry.path, temp_norms=temp_norms, is_temp_root=cur_is_temp_root):
+                    continue
+                stack.append((entry.path, False))
+            elif stat.S_ISREG(st.st_mode):
+                if cutoff is not None and st.st_mtime > cutoff:
+                    continue
+                total += st.st_size
+    return total
+
+
+def clean_directory(path, min_age_seconds=0, is_temp=False):
+    """Safely delete eligible files inside a directory without crossing reparse points.
+
+    Returns (freed_bytes, removed, failed).
+    """
+    freed = removed = failed = 0
+    try:
+        root_st = os.lstat(path)
+    except OSError:
+        return freed, removed, failed
+    if _is_reparse_or_link(root_st) or not stat.S_ISDIR(root_st.st_mode):
+        return freed, removed, failed
+    temp_norms = _temp_dir_norms()
+    if _is_excluded_clean_dir(path, temp_norms=temp_norms, is_temp_root=False):
+        return freed, removed, failed
+
+    cutoff = (time.time() - min_age_seconds) if min_age_seconds > 0 else None
+    stack = [(path, is_temp)]
+    dirs_to_prune = []
+    while stack:
+        cur_dir, cur_is_temp_root = stack.pop()
+        try:
+            with os.scandir(cur_dir) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                st = os.lstat(entry.path)
+            except OSError:
+                failed += 1
+                continue
+            if _is_reparse_or_link(st):
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if _is_excluded_clean_dir(entry.path, temp_norms=temp_norms, is_temp_root=cur_is_temp_root):
+                    continue
+                dirs_to_prune.append((entry.path, st.st_mtime))
+                stack.append((entry.path, False))
+            elif stat.S_ISREG(st.st_mode):
+                if cutoff is not None and st.st_mtime > cutoff:
+                    continue
+                try:
+                    os.remove(entry.path)
+                    freed += st.st_size
+                    removed += 1
+                except OSError:
+                    failed += 1
+
+    for dpath, dmtime in reversed(dirs_to_prune):
+        if cutoff is not None and dmtime > cutoff:
+            continue
+        try:
+            st = os.lstat(dpath)
+            if _is_reparse_or_link(st):
+                continue
+            os.rmdir(dpath)
+        except OSError:
+            pass
     return freed, removed, failed
 
 
@@ -914,6 +1129,62 @@ def shader_cache_dirs():
     return [c for c in candidates if os.path.isdir(c)]
 
 # ---------------------------------------------------- startup logic ---------
+
+def _is_safe_startup_filename(name):
+    """Return True iff name is a plain filename with no path separators, drive, or traversal."""
+    if not isinstance(name, str) or not name:
+        return False
+    if name in (".", "..") or "\x00" in name:
+        return False
+    if "/" in name or "\\" in name or ":" in name:
+        return False
+    if os.path.basename(name) != name:
+        return False
+    if os.path.splitdrive(name)[0]:
+        return False
+    return True
+
+
+def _validate_direct_child(parent_dir, candidate_path):
+    """Ensure candidate_path is a direct child of parent_dir with no traversal."""
+    if not parent_dir or not isinstance(candidate_path, str) or not candidate_path:
+        return None
+    if "\x00" in candidate_path:
+        return None
+    parts = candidate_path.replace("/", "\\").split("\\")
+    if ".." in parts:
+        return None
+    parent_abs = os.path.abspath(parent_dir)
+    cand_abs = os.path.abspath(candidate_path)
+    try:
+        if os.path.commonpath([parent_abs, cand_abs]) != parent_abs:
+            return None
+    except ValueError:
+        return None
+    if os.path.normcase(os.path.dirname(cand_abs)) != os.path.normcase(parent_abs):
+        return None
+    if not _is_safe_startup_filename(os.path.basename(cand_abs)):
+        return None
+    return cand_abs
+
+
+def _move_no_overwrite(src, dst):
+    """Move src to dst without ever overwriting an existing destination file."""
+    if os.path.lexists(dst):
+        raise FileExistsError(dst)
+    try:
+        os.rename(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        with open(src, "rb") as rf, open(dst, "xb") as wf:
+            shutil.copyfileobj(rf, wf)
+        try:
+            shutil.copystat(src, dst)
+        except OSError:
+            pass
+        os.remove(src)
+
 
 def load_backup_index():
     try:
@@ -964,11 +1235,25 @@ def scan_startup_items():
                                "command": fpath, "vtype": None,
                                "disabled": False})
     for entry in load_backup_index():
-        backup_path = os.path.join(BACKUP_DIR, entry.get("file", ""))
-        if os.path.isfile(backup_path):
-            items.append({"source": "Folder", "name": entry["file"],
-                          "command": entry.get("from", backup_path),
-                          "vtype": None, "disabled": True})
+        if not isinstance(entry, dict):
+            continue
+        fname = entry.get("file", "")
+        if not _is_safe_startup_filename(fname):
+            continue
+        backup_path = _validate_direct_child(BACKUP_DIR, os.path.join(BACKUP_DIR, fname))
+        if not backup_path or not os.path.isfile(backup_path):
+            continue
+        raw_from = entry.get("from")
+        if raw_from:
+            valid_from = _validate_direct_child(STARTUP_FOLDER, raw_from)
+            if not valid_from:
+                continue
+            display_cmd = valid_from
+        else:
+            display_cmd = os.path.join(STARTUP_FOLDER, fname)
+        items.append({"source": "Folder", "name": fname,
+                      "command": display_cmd,
+                      "vtype": None, "disabled": True})
     return items
 
 
@@ -989,24 +1274,45 @@ def startup_toggle_registry(item, disable):
 def startup_toggle_folder(item, disable):
     os.makedirs(BACKUP_DIR, exist_ok=True)
     index = load_backup_index()
+    name = item.get("name", "")
+    if not _is_safe_startup_filename(name):
+        raise ValueError(f"Invalid startup item name: {name!r}")
     if disable:
-        src = os.path.join(STARTUP_FOLDER, item["name"])
-        dst = os.path.join(BACKUP_DIR, item["name"])
+        src = _validate_direct_child(STARTUP_FOLDER, os.path.join(STARTUP_FOLDER, name))
+        if not src:
+            raise ValueError(f"Invalid startup source path: {name!r}")
+        dst = _validate_direct_child(BACKUP_DIR, os.path.join(BACKUP_DIR, name))
+        if not dst:
+            raise ValueError(f"Invalid backup destination path: {name!r}")
         counter = 1
-        while os.path.exists(dst):
-            stem, ext = os.path.splitext(item["name"])
+        while os.path.lexists(dst):
+            stem, ext = os.path.splitext(name)
             dst = os.path.join(BACKUP_DIR, f"{stem}_{counter}{ext}")
             counter += 1
-        shutil.move(src, dst)
+        _move_no_overwrite(src, dst)
         index.append({"file": os.path.basename(dst), "from": src})
     else:
-        entry = next((e for e in index if e.get("file") == item["name"]), None)
+        entry = next((e for e in index if isinstance(e, dict) and e.get("file") == name), None)
         if entry is None:
-            raise FileNotFoundError(item["name"])
-        src = os.path.join(BACKUP_DIR, entry["file"])
-        dst = entry.get("from") or os.path.join(STARTUP_FOLDER, entry["file"])
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.move(src, dst)
+            raise FileNotFoundError(name)
+        backup_name = entry.get("file", "")
+        if not _is_safe_startup_filename(backup_name):
+            raise ValueError(f"Invalid backup filename in index: {backup_name!r}")
+        src = _validate_direct_child(BACKUP_DIR, os.path.join(BACKUP_DIR, backup_name))
+        if not src:
+            raise ValueError(f"Invalid backup source path: {backup_name!r}")
+        src_st = os.lstat(src)
+        if _is_reparse_or_link(src_st) or not stat.S_ISREG(src_st.st_mode):
+            raise ValueError(f"Refusing to restore non-regular backup file: {backup_name!r}")
+        raw_dst = entry.get("from") or os.path.join(STARTUP_FOLDER, backup_name)
+        dst = _validate_direct_child(STARTUP_FOLDER, raw_dst)
+        if not dst:
+            raise ValueError(f"Refusing to restore outside startup folder: {raw_dst!r}")
+        os.makedirs(STARTUP_FOLDER, exist_ok=True)
+        startup_st = os.lstat(STARTUP_FOLDER)
+        if _is_reparse_or_link(startup_st) or not stat.S_ISDIR(startup_st.st_mode):
+            raise ValueError("Startup folder is invalid or a reparse point")
+        _move_no_overwrite(src, dst)
         index.remove(entry)
     save_backup_index(index)
 
@@ -1035,7 +1341,7 @@ def measure_dns_latency(ip, port=53, timeout=1.5, iterations=3):
 
     if not latencies:
         # Fallback to ICMP ping
-        _rc, out = run_simple(["ping", "-n", "2", "-w", "1000", ip], timeout=5)
+        _rc, out = run_simple([system_exe("ping.exe"), "-n", "2", "-w", "1000", ip], timeout=5)
         m = re.search(r"Average = (\d+)ms|Moyenne = (\d+)ms", out or "")
         if m:
             val = float(m.group(1) or m.group(2))
@@ -1197,16 +1503,11 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _scan_worker(self):
         total = 0
-        dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
-        dirs.extend(shader_cache_dirs() or [])
-        for d in dirs:
-            if os.path.isdir(d):
-                for root, _dirs, files in os.walk(d):
-                    for f in files:
-                        try:
-                            total += os.path.getsize(os.path.join(root, f))
-                        except OSError:
-                            pass
+        temp_dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
+        for d in temp_dirs:
+            total += scan_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
+        for d in (shader_cache_dirs() or []):
+            total += scan_directory(d, min_age_seconds=0, is_temp=False)
         self.junk_bytes = total
         self.after(0, self._update_scan_ui)
 
@@ -1222,12 +1523,13 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _clean_worker(self):
         freed = 0
-        dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
-        dirs.extend(shader_cache_dirs() or [])
-        for d in dirs:
-            if os.path.isdir(d):
-                f, _, _ = clean_directory(d)
-                freed += f
+        temp_dirs = [tempfile.gettempdir(), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]
+        for d in temp_dirs:
+            f, _, _ = clean_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
+            freed += f
+        for d in (shader_cache_dirs() or []):
+            f, _, _ = clean_directory(d, min_age_seconds=0, is_temp=False)
+            freed += f
         self.freed_bytes += freed
         self.after(0, self._update_clean_ui)
 
@@ -1389,10 +1691,16 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         
         def _apply():
             adapter = self._get_active_adapter()
-            rc, _ = run_powershell(f'netsh interface ip set dns name="{adapter}" static {srv["primary"]} primary')
+            rc, _ = run_simple([
+                system_exe("netsh.exe"), "interface", "ip", "set", "dns",
+                f"name={adapter}", "static", srv["primary"], "primary",
+            ])
             if srv["secondary"]:
-                run_powershell(f'netsh interface ip add dns name="{adapter}" {srv["secondary"]} index=2')
-            run_powershell("ipconfig /flushdns")
+                run_simple([
+                    system_exe("netsh.exe"), "interface", "ip", "add", "dns",
+                    f"name={adapter}", srv["secondary"], "index=2",
+                ])
+            run_simple([system_exe("ipconfig.exe"), "/flushdns"])
             self.after(0, lambda: (
                 self.status_lbl.configure(text=self.app.t("widget_applied", name=best_name, adapter=adapter), text_color=COL_SUCCESS),
                 self.apply_btn.configure(state="normal")
@@ -1404,8 +1712,11 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         
         def _reset():
             adapter = self._get_active_adapter()
-            run_powershell(f'netsh interface ip set dns name="{adapter}" dhcp')
-            run_powershell("ipconfig /flushdns")
+            run_simple([
+                system_exe("netsh.exe"), "interface", "ip", "set", "dns",
+                f"name={adapter}", "dhcp",
+            ])
+            run_simple([system_exe("ipconfig.exe"), "/flushdns"])
             self.after(0, lambda: (
                 self.status_lbl.configure(text=self.app.t("widget_reset_done", adapter=adapter), text_color=COL_SUCCESS),
                 self.reset_btn.configure(state="normal")
@@ -1930,7 +2241,7 @@ class WinExhaleApp(ctk.CTk):
                 _rc, out = run_powershell(ps_service(item["service"], disable=True))
                 self._log_service_output(out)
             for key, value, rtype, data in item.get("regs", []):
-                rc, out = run_simple(["reg", "add", key, "/v", value, "/t", rtype, "/d", data, "/f"])
+                rc, out = run_simple([system_exe("reg.exe"), "add", key, "/v", value, "/t", rtype, "/d", data, "/f"])
                 if rc == 0:
                     self.log(self.t("log_reg_ok", reg_key=key, value=value, data=data), "info")
                 else:
@@ -1989,13 +2300,14 @@ class WinExhaleApp(ctk.CTk):
         self._run_task(self._task_perf, ["sysmain", "wsearch", "power"], True)
 
     def _set_power_plan(self, guid):
-        rc, _out = run_simple(["powercfg", "/setactive", guid])
+        powercfg = system_exe("powercfg.exe")
+        rc, _out = run_simple([powercfg, "/setactive", guid])
         if rc == 0:
             return True
-        _rc2, out2 = run_simple(["powercfg", "-duplicatescheme", guid])
+        _rc2, out2 = run_simple([powercfg, "-duplicatescheme", guid])
         match = re.search(r"GUID:\s*([0-9a-fA-F]{8}-[0-9a-fA-F-]+)", out2 or "")
         if match:
-            rc3, _out3 = run_simple(["powercfg", "/setactive", match.group(1)])
+            rc3, _out3 = run_simple([powercfg, "/setactive", match.group(1)])
             return rc3 == 0
         return False
 
@@ -2088,7 +2400,7 @@ class WinExhaleApp(ctk.CTk):
         for item, _var in selected:
             regs = item["default_regs"] if restore else item["tweak_regs"]
             for rkey, rval, rtype, rdata in regs:
-                rc, out = run_simple(["reg", "add", rkey, "/v", rval, "/t", rtype, "/d", rdata, "/f"])
+                rc, out = run_simple([system_exe("reg.exe"), "add", rkey, "/v", rval, "/t", rtype, "/d", rdata, "/f"])
                 if rc == 0:
                     self.log(self.t("log_reg_ok", reg_key=rkey, value=rval, data=rdata), "info")
                 else:
@@ -2235,25 +2547,22 @@ class WinExhaleApp(ctk.CTk):
             self.log(self.t("log_dns_bench_done", name=fastest_srv["name"], ms=f"{valid[fastest_key]:.1f}"), "success")
 
     def on_apply_dns(self):
-        self._run_task(self._task_apply_dns)
+        selected_key = self._dns_radio_var.get()
+        self._run_task(self._task_apply_dns, selected_key)
 
-    def _task_apply_dns(self):
+    def _task_apply_dns(self, selected_key):
         adapter = get_active_network_adapter()
         if not adapter:
             self.log(self.t("log_dns_no_adapter"), "error")
             return
 
-        selected_key = self._dns_radio_var.get()
         srv = next((s for s in DNS_SERVERS if s["key"] == selected_key), DNS_SERVERS[0])
 
         self.log(self.t("log_dns_applying", adapter=adapter, name=srv["name"], p=srv["primary"], s=srv["secondary"]), "info")
-        ps_cmd = (
-            f"Set-DnsClientServerAddress -InterfaceAlias '{adapter}' "
-            f"-ServerAddresses @('{srv['primary']}', '{srv['secondary']}') -ErrorAction Stop"
-        )
+        ps_cmd = ps_set_dns(adapter, srv["primary"], srv["secondary"])
         rc, out = run_powershell(ps_cmd, timeout=30)
         if rc == 0:
-            run_simple(["ipconfig", "/flushdns"], timeout=10)
+            run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
             self.log(self.t("log_dns_applied"), "success")
         else:
             self.log(self.t("log_dns_err", err=out.strip()), "error")
@@ -2268,10 +2577,10 @@ class WinExhaleApp(ctk.CTk):
             return
 
         self.log(self.t("log_dns_resetting", adapter=adapter), "info")
-        ps_cmd = f"Set-DnsClientServerAddress -InterfaceAlias '{adapter}' -ResetServerAddresses -ErrorAction Stop"
+        ps_cmd = ps_reset_dns(adapter)
         rc, out = run_powershell(ps_cmd, timeout=30)
         if rc == 0:
-            run_simple(["ipconfig", "/flushdns"], timeout=10)
+            run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
             self.log(self.t("log_dns_reset"), "success")
         else:
             self.log(self.t("log_dns_err", err=out.strip()), "error")
@@ -2343,12 +2652,10 @@ class WinExhaleApp(ctk.CTk):
         self._run_task(self._task_install_apps, selected)
 
     def _task_install_apps(self, selected):
-        winget_path = shutil.which("winget")
+        winget_path = resolve_winget()
         if not winget_path:
-            rc, _ = run_simple(["winget", "--version"], timeout=5)
-            if rc != 0:
-                self.log(self.t("log_winget_missing"), "error")
-                return
+            self.log(self.t("log_winget_missing"), "error")
+            return
 
         self.log(self.t("log_apps_start", n=len(selected)), "info")
         for app in selected:
@@ -2357,7 +2664,7 @@ class WinExhaleApp(ctk.CTk):
             self.log(self.t("log_app_start", name=name, id=pkg_id), "info")
 
             cmd = [
-                "winget", "install",
+                winget_path, "install",
                 "--id", pkg_id,
                 "--exact",
                 "--silent",
@@ -2455,21 +2762,22 @@ class WinExhaleApp(ctk.CTk):
 
         groups = []
         if "user_temp" in keys:
-            groups.append(("clean_user_temp", [tempfile.gettempdir()]))
+            groups.append(("clean_user_temp", [tempfile.gettempdir()], TEMP_MIN_AGE_SECONDS, True))
         if "win_temp" in keys:
             groups.append(("clean_win_temp",
-                           [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")]))
+                           [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp")],
+                           TEMP_MIN_AGE_SECONDS, True))
         if "shader" in keys:
             dirs = shader_cache_dirs()
             if dirs:
-                groups.append(("clean_shader", dirs))
+                groups.append(("clean_shader", dirs, 0, False))
             else:
                 self.log(self.t("log_shader_none"), "dim")
 
-        for name_key, dirs in groups:
+        for name_key, dirs, min_age, is_temp in groups:
             self.log(self.t("log_clean_target", name=self.t(name_key)), "info")
             for directory in dirs:
-                freed, removed, failed = clean_directory(directory)
+                freed, removed, failed = clean_directory(directory, min_age_seconds=min_age, is_temp=is_temp)
                 total += freed
                 report_total()
                 self.log(self.t("log_clean_result", path=directory, size=fmt_bytes(freed),
@@ -2477,7 +2785,7 @@ class WinExhaleApp(ctk.CTk):
                          "success" if freed > 0 else "dim")
 
         if "dns" in keys:
-            rc, out = run_simple(["ipconfig", "/flushdns"])
+            rc, out = run_simple([system_exe("ipconfig.exe"), "/flushdns"])
             if rc == 0:
                 self.log(self.t("log_dns_ok"), "success")
             else:
