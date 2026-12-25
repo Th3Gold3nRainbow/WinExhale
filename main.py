@@ -97,7 +97,7 @@ FONT_FAMILY = "Segoe UI"
 FONT_MONO = "Consolas"
 
 HIGH_PERF_GUID = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
-BALANCED_GUID = "381b4222-f694-41f0-9685-ff5bb260df2"
+BALANCED_GUID = "381b4222-f694-41f0-9685-ff5bb260df2e"
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -301,13 +301,29 @@ def ps_quote(value):
     return "'" + text + "'"
 
 
+_PS_UTF8_PREAMBLE = (
+    "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false); "
+    "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); "
+    "$OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n"
+)
+
+
 def run_powershell(script, timeout=600):
-    """Run a PowerShell snippet, return (returncode, merged_output)."""
+    """Run a PowerShell snippet with forced UTF-8 I/O, return (returncode, merged_output)."""
+    full_script = _PS_UTF8_PREAMBLE + script
     cmd = [system_exe("powershell.exe"), "-NoProfile", "-NonInteractive",
-           "-ExecutionPolicy", "Bypass", "-Command", script]
+           "-ExecutionPolicy", "Bypass", "-Command", full_script]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                              creationflags=CREATE_NO_WINDOW)
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            creationflags=CREATE_NO_WINDOW,
+        )
         out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
         return proc.returncode, out
     except subprocess.TimeoutExpired:
@@ -316,17 +332,115 @@ def run_powershell(script, timeout=600):
         return 1, str(exc)
 
 
-def run_simple(args, timeout=120):
-    """Run an external command (reg/powercfg/ipconfig...), return (rc, output)."""
+def run_simple(args, timeout=120, encoding="oem"):
+    """Run an external native command (reg/powercfg/ipconfig/ping...), return (rc, output)."""
     try:
-        proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
-                              creationflags=CREATE_NO_WINDOW)
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            encoding=encoding,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            creationflags=CREATE_NO_WINDOW,
+        )
         out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
         return proc.returncode, out
     except subprocess.TimeoutExpired:
         return 124, "Timeout"
     except OSError as exc:
         return 1, str(exc)
+
+
+_WINGET_ALREADY_INSTALLED_CODES = frozenset({
+    0x8A15002B,  # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
+    0x8A150061,  # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
+    0x8A15004A,  # APPINSTALLER_CLI_ERROR_NO_APPLICABLE_UPGRADE
+})
+
+_WINGET_ALREADY_INSTALLED_PHRASES = (
+    "already installed",
+    "no available upgrade found",
+    "no newer package versions are available",
+    "déjà installé",
+    "aucune mise à jour disponible",
+    "aucune version plus récente",
+)
+
+
+def is_winget_already_installed(rc, output_lines):
+    """Return True if winget exit code or output indicates package is already up to date."""
+    if rc is not None and (rc & 0xFFFFFFFF) in _WINGET_ALREADY_INSTALLED_CODES:
+        return True
+    merged = "\n".join(output_lines or ()).lower()
+    return any(phrase in merged for phrase in _WINGET_ALREADY_INSTALLED_PHRASES)
+
+
+def run_winget_install(winget_path, pkg_id, on_line=None, timeout=600):
+    """Run winget install with UTF-8 decoding and an enforced hard timeout that kills the process.
+
+    Returns (returncode, timed_out, output_lines).
+    """
+    cmd = [
+        winget_path, "install",
+        "--id", pkg_id,
+        "--exact",
+        "--silent",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        creationflags=CREATE_NO_WINDOW,
+    )
+    lines = []
+
+    def _reader():
+        if not proc.stdout:
+            return
+        try:
+            for line in iter(proc.stdout.readline, ""):
+                if not line:
+                    break
+                clean = line.strip()
+                if clean:
+                    lines.append(clean)
+                    if on_line is not None:
+                        on_line(clean)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+
+    reader_thread = threading.Thread(target=_reader, daemon=True)
+    reader_thread.start()
+    timed_out = False
+    try:
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        rc = 124
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+    reader_thread.join(timeout=2 if timed_out else 5)
+    return rc, timed_out, lines
 
 
 def fmt_bytes(num):
@@ -371,6 +485,9 @@ TRANSLATIONS = {
         "widget_timeout": "Timeout",
         "widget_applied": "Applied {name} on {adapter}",
         "widget_reset_done": "Reset {adapter} to DHCP",
+        "widget_busy": "Another task is running...",
+        "widget_no_adapter": "No active network adapter.",
+        "widget_dns_err": "DNS failed: {err}",
 
         # Common buttons
         "btn_select_all": "Select all",
@@ -457,6 +574,7 @@ TRANSLATIONS = {
         "log_none_selected": "Nothing is selected.",
         "log_rp_start": "Creating system restore point (can take up to a minute)...",
         "log_rp_ok": "System restore point created.",
+        "log_rp_skipped": "Restore point was not created: {reason}",
         "log_rp_err": "Restore point failed: {err}",
         "log_deb_start": "Removing {n} selected app(s)...",
         "log_deb_removed": "Removed: {name}",
@@ -500,6 +618,8 @@ TRANSLATIONS = {
         "log_apps_start": "Starting automated installation of {n} application(s)...",
         "log_app_start": "Installing {name} ({id})...",
         "log_app_ok": "Successfully installed {name}.",
+        "log_app_already": "{name} is already installed (no update available).",
+        "log_app_timeout": "Installation timed out: {name}",
         "log_app_warn": "Installation finished with code {rc}: {name}",
         "log_apps_done": "All selected applications processed.",
 
@@ -545,6 +665,9 @@ TRANSLATIONS = {
         "widget_timeout": "Délai dépassé",
         "widget_applied": "DNS {name} appliqué sur {adapter}",
         "widget_reset_done": "Réseau {adapter} rétabli en DHCP",
+        "widget_busy": "Une autre tâche est en cours...",
+        "widget_no_adapter": "Aucune carte réseau active.",
+        "widget_dns_err": "Échec DNS : {err}",
 
         # Common buttons
         "btn_select_all": "Tout sélectionner",
@@ -631,6 +754,7 @@ TRANSLATIONS = {
         "log_none_selected": "Aucune sélection.",
         "log_rp_start": "Création du point de restauration (peut prendre une minute)...",
         "log_rp_ok": "Point de restauration créé.",
+        "log_rp_skipped": "Point de restauration non créé : {reason}",
         "log_rp_err": "Échec du point de restauration : {err}",
         "log_deb_start": "Suppression de {n} application(s)...",
         "log_deb_removed": "Supprimé : {name}",
@@ -674,6 +798,8 @@ TRANSLATIONS = {
         "log_apps_start": "Démarrage de l'installation automatisée de {n} application(s)...",
         "log_app_start": "Installation de {name} ({id})...",
         "log_app_ok": "Installation réussie de {name}.",
+        "log_app_already": "{name} est déjà installé (aucune mise à jour disponible).",
+        "log_app_timeout": "Délai d'installation dépassé : {name}",
         "log_app_warn": "Installation terminée avec le code {rc} : {name}",
         "log_apps_done": "Toutes les applications sélectionnées ont été traitées.",
 
@@ -991,10 +1117,48 @@ def ps_restore_point():
         "$ErrorActionPreference = 'Stop'\n"
         "try {\n"
         "    Enable-ComputerRestore -Drive ($env:SystemDrive + '\\') -ErrorAction SilentlyContinue\n"
-        "    Checkpoint-Computer -Description 'WinExhale restore point' -RestorePointType 'MODIFY_SETTINGS'\n"
-        "    Write-Output 'RP_OK'\n"
+        "    $before = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -ExpandProperty SequenceNumber)\n"
+        "    $maxBefore = if ($before.Count -gt 0) { ($before | Measure-Object -Maximum).Maximum } else { 0 }\n"
+        "    $warn = $null\n"
+        "    Checkpoint-Computer -Description 'WinExhale restore point' -RestorePointType 'MODIFY_SETTINGS' -WarningVariable warn -WarningAction SilentlyContinue\n"
+        "    $after = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -ExpandProperty SequenceNumber)\n"
+        "    $maxAfter = if ($after.Count -gt 0) { ($after | Measure-Object -Maximum).Maximum } else { 0 }\n"
+        "    if ($maxAfter -gt $maxBefore) {\n"
+        "        Write-Output ('RP_OK:' + $maxAfter)\n"
+        "    } else {\n"
+        "        $msg = if ($warn) { ($warn -join ' ') } else { 'No new restore point created (24-hour frequency limit or System Restore disabled).' }\n"
+        "        Write-Output ('RP_SKIPPED:' + $msg)\n"
+        "    }\n"
         "} catch { Write-Output ('RP_ERR:' + $_.Exception.Message) }\n"
     )
+
+
+def parse_restore_point_output(rc, out):
+    """Parse ps_restore_point() output into (status, detail, raw_lines).
+
+    status is one of 'ok', 'skipped', 'error'.
+    """
+    status = None
+    detail = ""
+    raw_lines = []
+    for line in (l.strip() for l in (out or "").splitlines()):
+        if not line:
+            continue
+        if line.startswith("RP_OK"):
+            status = "ok"
+            detail = line.split(":", 1)[1] if ":" in line else ""
+        elif line.startswith("RP_SKIPPED:"):
+            status = "skipped"
+            detail = line.split(":", 1)[1].strip()
+        elif line.startswith("RP_ERR:"):
+            status = "error"
+            detail = line.split(":", 1)[1].strip()
+        else:
+            raw_lines.append(line)
+    if status is None:
+        status = "error"
+        detail = (out or f"exit code {rc}").strip()
+    return status, detail, raw_lines
 
 # ------------------------------------------------------------- cleaning -----
 
@@ -1433,6 +1597,22 @@ def startup_toggle_folder(item, disable):
 
 # --------------------------------------------------------- DNS Benchmark ----
 
+_PING_AVG_RE = re.compile(r"(?:Average|Moyenne)\s*=\s*(<\s*)?(\d+)\s*ms", re.IGNORECASE)
+
+
+def parse_ping_latency_ms(output):
+    """Parse average latency (ms) from EN/FR Windows ping output (12ms, 12 ms, <1ms)."""
+    if not output:
+        return None
+    m = _PING_AVG_RE.search(output)
+    if not m:
+        return None
+    is_lt, num = m.group(1), int(m.group(2))
+    if is_lt and num <= 1:
+        return 0.5
+    return float(num)
+
+
 def measure_dns_latency(ip, port=53, timeout=1.5, iterations=3):
     """Measure average socket or ping latency to a DNS server across iterations."""
     latencies = []
@@ -1457,24 +1637,55 @@ def measure_dns_latency(ip, port=53, timeout=1.5, iterations=3):
     if not latencies:
         # Fallback to ICMP ping
         _rc, out = run_simple([system_exe("ping.exe"), "-n", "2", "-w", "1000", ip], timeout=5)
-        m = re.search(r"Average = (\d+)ms|Moyenne = (\d+)ms", out or "")
-        if m:
-            val = float(m.group(1) or m.group(2))
-            return val
-        return None
+        return parse_ping_latency_ms(out)
     return sum(latencies) / len(latencies)
 
 
 def get_active_network_adapter():
-    """Detect active network interface alias using PowerShell."""
+    """Detect active network adapter via default route (RouteMetric + InterfaceMetric)."""
     script = (
-        "$adapter = Get-NetAdapter | Where-Object Status -eq 'Up' | "
-        "Sort-Object LinkSpeed -Descending | Select-Object -First 1 -ExpandProperty Name\n"
-        "if ($adapter) { Write-Output $adapter } else { Write-Output '' }"
+        "$up = @{}\n"
+        "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { $up[$_.ifIndex] = $_.Name }\n"
+        "$best = $null\n"
+        "foreach ($pair in @(@('0.0.0.0/0', 'IPv4'), @('::/0', 'IPv6'))) {\n"
+        "    $ifMetrics = @{}\n"
+        "    Get-NetIPInterface -AddressFamily $pair[1] -ErrorAction SilentlyContinue | "
+        "ForEach-Object { $ifMetrics[$_.InterfaceIndex] = [int]$_.InterfaceMetric }\n"
+        "    $best = Get-NetRoute -DestinationPrefix $pair[0] -ErrorAction SilentlyContinue | "
+        "Where-Object { $up.ContainsKey($_.InterfaceIndex) } | "
+        "Sort-Object { [int]$_.RouteMetric + $(if ($ifMetrics.ContainsKey($_.InterfaceIndex)) { $ifMetrics[$_.InterfaceIndex] } else { 0 }) } | "
+        "Select-Object -First 1\n"
+        "    if ($best) { break }\n"
+        "}\n"
+        "if ($best) { Write-Output $up[$best.InterfaceIndex] }\n"
     )
     rc, out = run_powershell(script, timeout=15)
-    name = out.strip().splitlines()[0] if out.strip() else ""
-    return name if rc == 0 and name else None
+    lines = [line.strip() for line in (out or "").splitlines() if line.strip()]
+    return lines[0] if rc == 0 and lines else None
+
+
+def apply_dns_for_adapter(adapter, primary, secondary):
+    """Apply static DNS servers using Set-DnsClientServerAddress and flush DNS cache."""
+    if not adapter:
+        return False, "No active network adapter"
+    ps_cmd = ps_set_dns(adapter, primary, secondary)
+    rc, out = run_powershell(ps_cmd, timeout=30)
+    if rc == 0:
+        run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
+        return True, ""
+    return False, (out or f"exit code {rc}").strip()
+
+
+def reset_dns_for_adapter(adapter):
+    """Reset adapter DNS to DHCP using Set-DnsClientServerAddress and flush DNS cache."""
+    if not adapter:
+        return False, "No active network adapter"
+    ps_cmd = ps_reset_dns(adapter)
+    rc, out = run_powershell(ps_cmd, timeout=30)
+    if rc == 0:
+        run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
+        return True, ""
+    return False, (out or f"exit code {rc}").strip()
 
 
 def set_dark_titlebar(window):
@@ -1521,6 +1732,8 @@ class JunkCleanerWidget(ctk.CTkToplevel):
     def __init__(self, master=None):
         super().__init__(master=master)
         self.app = master
+        self._destroyed = False
+        self._scanning = False
         self.title(self.app.t("widget_junk_title"))
         self.geometry("300x220+80+80")
         self.overrideredirect(True)
@@ -1542,6 +1755,50 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         self.focus_force()
 
         self._scan_async()
+
+    def _safe_after(self, fn, *args):
+        if self._destroyed:
+            return
+
+        def _guarded():
+            if self._destroyed:
+                return
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            fn(*args)
+
+        try:
+            self.after(0, _guarded)
+        except Exception:
+            pass
+
+    def destroy(self):
+        self._destroyed = True
+        super().destroy()
+
+    def rebuild_ui(self):
+        if self._destroyed:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+        for child in self.winfo_children():
+            child.destroy()
+        self.title(self.app.t("widget_junk_title"))
+        self._build_ui()
+        self.junk_size_lbl.configure(text=fmt_bytes(self.junk_bytes) if self.junk_bytes > 0 else "--")
+        self.progress.set(1.0 if self.junk_bytes > 0 else 0)
+        self.freed_lbl.configure(text=self.app.t("widget_freed", size=fmt_bytes(self.freed_bytes)))
+        self.status_lbl.configure(
+            text=self.app.t("widget_analyzing") if self._scanning else self.app.t("widget_complete")
+        )
+        if self._scanning:
+            self.scan_btn.configure(state="disabled")
 
     def _build_ui(self):
         header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
@@ -1603,16 +1860,20 @@ class JunkCleanerWidget(ctk.CTkToplevel):
             hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
             ctypes.windll.user32.ReleaseCapture()
             ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
-        except Exception as e:
+        except Exception:
             pass
 
     def _on_close(self):
+        self._destroyed = True
         if self.app:
             self.app.junk_widget_window = None
         self.destroy()
 
     def _scan_async(self):
-        self.status_lbl.configure(text=self.app.t("widget_analyzing"))
+        if self._destroyed or self._scanning:
+            return
+        self._scanning = True
+        self.status_lbl.configure(text=self.app.t("widget_analyzing"), text_color=COL_TEXT_DIM)
         self.scan_btn.configure(state="disabled")
         threading.Thread(target=self._scan_worker, daemon=True).start()
 
@@ -1623,32 +1884,43 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         for d in (shader_cache_dirs() or []):
             total += scan_directory(d, min_age_seconds=0, is_temp=False)
         self.junk_bytes = total
-        self.after(0, self._update_scan_ui)
+        self._safe_after(self._update_scan_ui)
 
     def _update_scan_ui(self):
+        self._scanning = False
         self.junk_size_lbl.configure(text=fmt_bytes(self.junk_bytes))
-        self.status_lbl.configure(text=self.app.t("widget_complete"))
+        self.status_lbl.configure(text=self.app.t("widget_complete"), text_color=COL_TEXT_DIM)
         self.progress.set(1.0 if self.junk_bytes > 0 else 0)
         self.scan_btn.configure(state="normal")
 
     def _clean_async(self):
+        if self._destroyed:
+            return
+        if not self.app.try_begin_task():
+            self.status_lbl.configure(text=self.app.t("widget_busy"), text_color=COL_WARN)
+            return
         self.clean_btn.configure(state="disabled")
+        self.scan_btn.configure(state="disabled")
         threading.Thread(target=self._clean_worker, daemon=True).start()
 
     def _clean_worker(self):
         freed = 0
-        for d in get_junk_temp_targets(include_user=True, include_win=True):
-            f, _, _ = clean_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
-            freed += f
-        for d in (shader_cache_dirs() or []):
-            f, _, _ = clean_directory(d, min_age_seconds=0, is_temp=False)
-            freed += f
-        self.freed_bytes += freed
-        self.after(0, self._update_clean_ui)
+        try:
+            for d in get_junk_temp_targets(include_user=True, include_win=True):
+                f, _, _ = clean_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
+                freed += f
+            for d in (shader_cache_dirs() or []):
+                f, _, _ = clean_directory(d, min_age_seconds=0, is_temp=False)
+                freed += f
+            self.freed_bytes += freed
+        finally:
+            self.app.finish_task_from_worker(log_done=False)
+            self._safe_after(self._update_clean_ui)
 
     def _update_clean_ui(self):
         self.freed_lbl.configure(text=self.app.t("widget_freed", size=fmt_bytes(self.freed_bytes)))
         self.clean_btn.configure(state="normal")
+        self.scan_btn.configure(state="normal")
         self._scan_async()
 
 
@@ -1656,6 +1928,8 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
     def __init__(self, master=None):
         super().__init__(master=master)
         self.app = master
+        self._destroyed = False
+        self._refreshing = False
         self.title(self.app.t("widget_dns_title"))
         self.geometry("300x300+420+80")
         self.overrideredirect(True)
@@ -1677,6 +1951,48 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         self.focus_force()
 
         self._refresh_async()
+
+    def _safe_after(self, fn, *args):
+        if self._destroyed:
+            return
+
+        def _guarded():
+            if self._destroyed:
+                return
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            fn(*args)
+
+        try:
+            self.after(0, _guarded)
+        except Exception:
+            pass
+
+    def destroy(self):
+        self._destroyed = True
+        super().destroy()
+
+    def rebuild_ui(self):
+        if self._destroyed:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+        for child in self.winfo_children():
+            child.destroy()
+        self.row_widgets = {}
+        self.title(self.app.t("widget_dns_title"))
+        self._build_ui()
+        for name, ms in self.results.items():
+            if name in self.row_widgets:
+                self._update_row(name, ms)
+        if self._refreshing:
+            self.refresh_btn.configure(state="disabled")
 
     def _build_ui(self):
         header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
@@ -1754,10 +2070,11 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
             hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
             ctypes.windll.user32.ReleaseCapture()
             ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
-        except Exception as e:
+        except Exception:
             pass
 
     def _on_close(self):
+        self._destroyed = True
         if self.app:
             self.app.dns_widget_window = None
         self.destroy()
@@ -1769,6 +2086,9 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         return COL_DANGER
 
     def _refresh_async(self):
+        if self._destroyed or self._refreshing:
+            return
+        self._refreshing = True
         self.refresh_btn.configure(state="disabled")
         for lbl in self.row_widgets.values():
             lbl.configure(text="...", text_color=COL_TEXT_DIM)
@@ -1776,64 +2096,119 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
 
     def _refresh_worker(self):
         for provider in DNS_SERVERS:
+            if self._destroyed:
+                return
             ms = measure_dns_latency(provider["primary"])
             self.results[provider["name"]] = ms
-            self.after(0, self._update_row, provider["name"], ms)
-        self.after(0, lambda: self.refresh_btn.configure(state="normal"))
+            self._safe_after(self._update_row, provider["name"], ms)
+        self._safe_after(self._finish_refresh_ui)
+
+    def _finish_refresh_ui(self):
+        self._refreshing = False
+        self.refresh_btn.configure(state="normal")
 
     def _update_row(self, name, ms):
-        lbl = self.row_widgets[name]
+        lbl = self.row_widgets.get(name)
+        if not lbl:
+            return
         color = self._badge_color(ms)
         text = f"{ms:.1f} ms" if ms is not None else self.app.t("widget_timeout")
         lbl.configure(text=text, text_color=color)
 
-    def _get_active_adapter(self):
-        cmd = "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceIndex -eq (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex } | Select-Object -ExpandProperty Name"
-        rc, out = run_powershell(cmd)
-        if rc == 0 and out.strip():
-            return out.strip().split("\n")[0]
-        return "Ethernet"
-
     def _apply_best_async(self):
+        if self._destroyed:
+            return
         valid = {k: v for k, v in self.results.items() if v is not None}
-        if not valid: return
+        if not valid:
+            return
+        if not self.app.try_begin_task():
+            self.status_lbl.configure(text=self.app.t("widget_busy"), text_color=COL_WARN)
+            return
         best_name = min(valid, key=valid.get)
         srv = next(p for p in DNS_SERVERS if p["name"] == best_name)
-        
+
         self.apply_btn.configure(state="disabled")
-        
+        self.reset_btn.configure(state="disabled")
+
         def _apply():
-            adapter = self._get_active_adapter()
-            rc, _ = run_simple([
-                system_exe("netsh.exe"), "interface", "ip", "set", "dns",
-                f"name={adapter}", "static", srv["primary"], "primary",
-            ])
-            if srv["secondary"]:
-                run_simple([
-                    system_exe("netsh.exe"), "interface", "ip", "add", "dns",
-                    f"name={adapter}", srv["secondary"], "index=2",
-                ])
-            run_simple([system_exe("ipconfig.exe"), "/flushdns"])
-            self.after(0, lambda: (
-                self.status_lbl.configure(text=self.app.t("widget_applied", name=best_name, adapter=adapter), text_color=COL_SUCCESS),
+            adapter = None
+            ok = False
+            err = ""
+            try:
+                adapter = get_active_network_adapter()
+                if adapter:
+                    ok, err = apply_dns_for_adapter(adapter, srv["primary"], srv["secondary"])
+            except Exception as exc:
+                ok, err = False, str(exc)
+            finally:
+                self.app.finish_task_from_worker(log_done=False)
+
+            def _ui():
+                if not adapter:
+                    self.status_lbl.configure(text=self.app.t("widget_no_adapter"), text_color=COL_ERROR)
+                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
+                elif ok:
+                    self.status_lbl.configure(
+                        text=self.app.t("widget_applied", name=best_name, adapter=adapter),
+                        text_color=COL_SUCCESS,
+                    )
+                    self.app.log(self.app.t("log_dns_applied"), "success")
+                else:
+                    self.status_lbl.configure(
+                        text=self.app.t("widget_dns_err", err=err),
+                        text_color=COL_ERROR,
+                    )
+                    self.app.log(self.app.t("log_dns_err", err=err), "error")
                 self.apply_btn.configure(state="normal")
-            ))
+                self.reset_btn.configure(state="normal")
+
+            self._safe_after(_ui)
+
         threading.Thread(target=_apply, daemon=True).start()
 
     def _reset_async(self):
+        if self._destroyed:
+            return
+        if not self.app.try_begin_task():
+            self.status_lbl.configure(text=self.app.t("widget_busy"), text_color=COL_WARN)
+            return
+        self.apply_btn.configure(state="disabled")
         self.reset_btn.configure(state="disabled")
-        
+
         def _reset():
-            adapter = self._get_active_adapter()
-            run_simple([
-                system_exe("netsh.exe"), "interface", "ip", "set", "dns",
-                f"name={adapter}", "dhcp",
-            ])
-            run_simple([system_exe("ipconfig.exe"), "/flushdns"])
-            self.after(0, lambda: (
-                self.status_lbl.configure(text=self.app.t("widget_reset_done", adapter=adapter), text_color=COL_SUCCESS),
+            adapter = None
+            ok = False
+            err = ""
+            try:
+                adapter = get_active_network_adapter()
+                if adapter:
+                    ok, err = reset_dns_for_adapter(adapter)
+            except Exception as exc:
+                ok, err = False, str(exc)
+            finally:
+                self.app.finish_task_from_worker(log_done=False)
+
+            def _ui():
+                if not adapter:
+                    self.status_lbl.configure(text=self.app.t("widget_no_adapter"), text_color=COL_ERROR)
+                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
+                elif ok:
+                    self.status_lbl.configure(
+                        text=self.app.t("widget_reset_done", adapter=adapter),
+                        text_color=COL_SUCCESS,
+                    )
+                    self.app.log(self.app.t("log_dns_reset"), "success")
+                else:
+                    self.status_lbl.configure(
+                        text=self.app.t("widget_dns_err", err=err),
+                        text_color=COL_ERROR,
+                    )
+                    self.app.log(self.app.t("log_dns_err", err=err), "error")
+                self.apply_btn.configure(state="normal")
                 self.reset_btn.configure(state="normal")
-            ))
+
+            self._safe_after(_ui)
+
         threading.Thread(target=_reset, daemon=True).start()
 
 # ------------------------------------------------------------------- app ----
@@ -1886,6 +2261,10 @@ class WinExhaleApp(ctk.CTk):
             self.lang = None
 
         self.busy = False
+        self._app_destroyed = False
+        self._task_lock = threading.Lock()
+        self._pending_startup_refresh = False
+        self._startup_loaded = False
         self._busy_widgets = []
         self._log_queue = queue.Queue()
         self.header = None
@@ -1933,12 +2312,30 @@ class WinExhaleApp(ctk.CTk):
         text = table.get(key) or TRANSLATIONS["en"].get(key) or key
         return text.format(**fmt) if fmt else text
 
+    def destroy(self):
+        self._app_destroyed = True
+        super().destroy()
+
     def _post(self, fn):
-        """Schedule a UI update from a worker thread."""
+        """Schedule a UI update from a worker thread safely."""
+        if self._app_destroyed:
+            return False
+
+        def _guarded():
+            if self._app_destroyed:
+                return
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            fn()
+
         try:
-            self.after(0, fn)
-        except RuntimeError:
-            pass
+            self.after(0, _guarded)
+            return True
+        except Exception:
+            return False
 
     def log(self, message, level="info"):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -1970,13 +2367,56 @@ class WinExhaleApp(ctk.CTk):
         self.console.delete("1.0", "end")
         self.console.configure(state="disabled")
 
-    def _run_task(self, fn, *args):
-        """Run a system task on a background thread; UI stays responsive."""
-        if self.busy:
+    def try_begin_task(self):
+        """Acquire the shared task lock on the UI thread; return False if another task runs."""
+        if not self._task_lock.acquire(blocking=False):
             self.log(self.t("log_busy"), "warn")
-            return
+            return False
         self.busy = True
         self._set_busy_ui(True)
+        return True
+
+    def finish_task_from_worker(self, log_done=True):
+        """Release the shared task lock and restore UI state on the main thread."""
+        released = [False]
+
+        def _release_lock():
+            if not released[0]:
+                released[0] = True
+                try:
+                    self._task_lock.release()
+                except RuntimeError:
+                    pass
+
+        def _done():
+            _release_lock()
+            if self._app_destroyed:
+                return
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            self.busy = False
+            self._set_busy_ui(False)
+            if log_done:
+                self.log(self.t("log_done"), "dim")
+            if self._pending_startup_refresh:
+                self._pending_startup_refresh = False
+                self.after(0, self.on_startup_refresh)
+
+        if self._app_destroyed:
+            _release_lock()
+            return
+        try:
+            self.after(0, _done)
+        except Exception:
+            _release_lock()
+
+    def _run_task(self, fn, *args):
+        """Run a system task on a background thread; UI stays responsive."""
+        if not self.try_begin_task():
+            return False
 
         def wrap():
             try:
@@ -1984,9 +2424,10 @@ class WinExhaleApp(ctk.CTk):
             except Exception as exc:
                 self.log(self.t("log_task_error", err=exc), "error")
             finally:
-                self._post(self._task_finished)
+                self.finish_task_from_worker(log_done=True)
 
         threading.Thread(target=wrap, daemon=True).start()
+        return True
 
     def _task_finished(self):
         self.busy = False
@@ -2076,6 +2517,13 @@ class WinExhaleApp(ctk.CTk):
         self.cfg["language"] = new
         save_config(self.cfg)
         self.rebuild_ui()
+        for widget_win in (self.junk_widget_window, self.dns_widget_window):
+            if widget_win is not None and not getattr(widget_win, "_destroyed", False):
+                try:
+                    if widget_win.winfo_exists():
+                        widget_win.rebuild_ui()
+                except Exception:
+                    pass
         self.log(self.t("log_lang_changed"), "info")
 
     # ---------------------------------------------------------- layout ----
@@ -2199,7 +2647,12 @@ class WinExhaleApp(ctk.CTk):
         self.tabview._segmented_button.configure(command=_fast_segmented_callback)
 
     def _on_tab_changed(self):
-        pass
+        try:
+            current = self.tabview.get()
+        except Exception:
+            return
+        if current == self.t("tab_startup") and not self._startup_loaded:
+            self.on_startup_refresh()
 
     def _build_console(self):
         frame = ctk.CTkFrame(self, fg_color=COL_CARD, corner_radius=12, border_width=1, border_color=COL_BORDER)
@@ -2654,7 +3107,7 @@ class WinExhaleApp(ctk.CTk):
                     color = COL_ERROR
                 self._post(lambda l=lbl, t=text, c=color: l.configure(text=t, text_color=c))
 
-        if fastest_key and valid.get(fastest_key):
+        if fastest_key and valid.get(fastest_key) is not None:
             fastest_srv = next(s for s in DNS_SERVERS if s["key"] == fastest_key)
             self._post(lambda k=fastest_key: self._dns_radio_var.set(k))
             self.log(self.t("log_dns_bench_done", name=fastest_srv["name"], ms=f"{valid[fastest_key]:.1f}"), "success")
@@ -2672,13 +3125,11 @@ class WinExhaleApp(ctk.CTk):
         srv = next((s for s in DNS_SERVERS if s["key"] == selected_key), DNS_SERVERS[0])
 
         self.log(self.t("log_dns_applying", adapter=adapter, name=srv["name"], p=srv["primary"], s=srv["secondary"]), "info")
-        ps_cmd = ps_set_dns(adapter, srv["primary"], srv["secondary"])
-        rc, out = run_powershell(ps_cmd, timeout=30)
-        if rc == 0:
-            run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
+        ok, err = apply_dns_for_adapter(adapter, srv["primary"], srv["secondary"])
+        if ok:
             self.log(self.t("log_dns_applied"), "success")
         else:
-            self.log(self.t("log_dns_err", err=out.strip()), "error")
+            self.log(self.t("log_dns_err", err=err), "error")
 
     def on_reset_dns(self):
         self._run_task(self._task_reset_dns)
@@ -2690,13 +3141,11 @@ class WinExhaleApp(ctk.CTk):
             return
 
         self.log(self.t("log_dns_resetting", adapter=adapter), "info")
-        ps_cmd = ps_reset_dns(adapter)
-        rc, out = run_powershell(ps_cmd, timeout=30)
-        if rc == 0:
-            run_simple([system_exe("ipconfig.exe"), "/flushdns"], timeout=10)
+        ok, err = reset_dns_for_adapter(adapter)
+        if ok:
             self.log(self.t("log_dns_reset"), "success")
         else:
-            self.log(self.t("log_dns_err", err=out.strip()), "error")
+            self.log(self.t("log_dns_err", err=err), "error")
 
     # ------------------------------------------------- tab: App Installer ---
 
@@ -2776,34 +3225,19 @@ class WinExhaleApp(ctk.CTk):
             pkg_id = app["id"]
             self.log(self.t("log_app_start", name=name, id=pkg_id), "info")
 
-            cmd = [
-                winget_path, "install",
-                "--id", pkg_id,
-                "--exact",
-                "--silent",
-                "--accept-package-agreements",
-                "--accept-source-agreements"
-            ]
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    bufsize=1,
-                    creationflags=CREATE_NO_WINDOW
+                rc, timed_out, output_lines = run_winget_install(
+                    winget_path,
+                    pkg_id,
+                    on_line=lambda line, n=name: self.log(f"  [{n}] {line}", "raw"),
+                    timeout=600,
                 )
-                if proc.stdout:
-                    for line in iter(proc.stdout.readline, ""):
-                        if not line:
-                            break
-                        clean = line.strip()
-                        if clean:
-                            self.log(f"  [{name}] {clean}", "raw")
-                    proc.stdout.close()
-                rc = proc.wait(timeout=600)
-                if rc == 0:
+                if timed_out:
+                    self.log(self.t("log_app_timeout", name=name), "error")
+                elif rc == 0:
                     self.log(self.t("log_app_ok", name=name), "success")
+                elif is_winget_already_installed(rc, output_lines):
+                    self.log(self.t("log_app_already", name=name), "info")
                 else:
                     self.log(self.t("log_app_warn", rc=rc, name=name), "warn")
             except Exception as exc:
@@ -2931,6 +3365,7 @@ class WinExhaleApp(ctk.CTk):
         self.startup_scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
         self.startup_scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
         self._startup_switches = []
+        self._startup_loaded = False
         self._populate_startup_rows([])
         self.after(300, self.on_startup_refresh)
 
@@ -2955,7 +3390,7 @@ class WinExhaleApp(ctk.CTk):
             var = ctk.BooleanVar(value=not item["disabled"])
             switch = ctk.CTkSwitch(row, text="", variable=var, width=56,
                                    progress_color=COL_ACCENT,
-                                   command=lambda it=item: self.on_startup_toggle(it))
+                                   command=lambda it=item, v=var: self.on_startup_toggle(it, v))
             switch.pack(side="right", padx=(4, 12))
             source = item["source"] if item["source"] != "Folder" else self.t("src_folder")
             ctk.CTkLabel(row, text=source, font=(FONT_FAMILY, 10, "bold"),
@@ -2967,18 +3402,26 @@ class WinExhaleApp(ctk.CTk):
             text=self.t("startup_status", n=len(items), d=disabled_count))
 
     def on_startup_refresh(self):
+        if self.busy or self._task_lock.locked():
+            self._pending_startup_refresh = True
+            self.log(self.t("log_busy"), "warn")
+            return
+        self._pending_startup_refresh = False
         self._run_task(self._task_startup_refresh)
 
     def _task_startup_refresh(self):
         self.log(self.t("log_startup_scan"), "info")
         items = scan_startup_items()
+        self._startup_loaded = True
         self.log(self.t("log_startup_scan_done", n=len(items)), "dim")
         self._post(lambda: self._populate_startup_rows(items))
 
-    def on_startup_toggle(self, item):
-        self._run_task(self._task_startup_toggle, item)
+    def on_startup_toggle(self, item, var=None):
+        started = self._run_task(self._task_startup_toggle, item, var)
+        if not started and var is not None:
+            var.set(not item["disabled"])
 
-    def _task_startup_toggle(self, item):
+    def _task_startup_toggle(self, item, var=None):
         disable = not item["disabled"]
         try:
             if item["source"] == "Folder":
@@ -2989,8 +3432,15 @@ class WinExhaleApp(ctk.CTk):
             self.log(self.t(key, name=item["name"], source=item["source"]), "success")
         except Exception as exc:
             self.log(self.t("log_startup_err", name=item["name"], err=exc), "error")
-        items = scan_startup_items()
-        self._post(lambda: self._populate_startup_rows(items))
+            if var is not None:
+                expected = not item["disabled"]
+                self._post(lambda v=var, val=expected: v.set(val))
+        try:
+            items = scan_startup_items()
+            self._startup_loaded = True
+            self._post(lambda: self._populate_startup_rows(items))
+        except Exception as exc:
+            self.log(self.t("log_startup_err", name=item["name"], err=exc), "error")
 
     # -------------------------------------------------- restore point ------
 
@@ -2999,16 +3449,16 @@ class WinExhaleApp(ctk.CTk):
 
     def _task_restore_point(self):
         self.log(self.t("log_rp_start"), "info")
-        _rc, out = run_powershell(ps_restore_point(), timeout=300)
-        for line in (l.strip() for l in out.splitlines()):
-            if not line:
-                continue
-            if line.startswith("RP_OK"):
-                self.log(self.t("log_rp_ok"), "success")
-            elif line.startswith("RP_ERR:"):
-                self.log(self.t("log_rp_err", err=line.split(":", 1)[1]), "error")
-            else:
-                self.log(line, "raw")
+        rc, out = run_powershell(ps_restore_point(), timeout=300)
+        status, detail, raw_lines = parse_restore_point_output(rc, out)
+        for line in raw_lines:
+            self.log(line, "raw")
+        if status == "ok":
+            self.log(self.t("log_rp_ok"), "success")
+        elif status == "skipped":
+            self.log(self.t("log_rp_skipped", reason=detail), "warn")
+        else:
+            self.log(self.t("log_rp_err", err=detail), "error")
 
 
 def main():
