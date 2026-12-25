@@ -561,6 +561,8 @@ TRANSLATIONS = {
         "confirm_clean_msg": "WinExhale will delete eligible temporary and cache files (temp files older than 24 h).\n\nDo you want to continue?",
         "confirm_explorer_title": "Confirm Explorer restart",
         "confirm_explorer_msg": "Applying or restoring the Start Menu Bing search tweak requires restarting Windows Explorer (explorer.exe), which will briefly close open Explorer windows.\n\nDo you want to continue?",
+        "confirm_win_defaults_title": "No backup found — Apply Windows defaults?",
+        "confirm_win_defaults_msg": "No saved user backup was found for one or more selected items.\n\nWinExhale can apply standard Windows default values instead, but these are NOT your previous personal settings.\n\nDo you want to apply Windows defaults for items without a backup?",
 
         # Debloat Tab
         "debloat_desc": "Select the preinstalled applications you want to remove, then click the button. "
@@ -760,6 +762,8 @@ TRANSLATIONS = {
         "confirm_clean_msg": "WinExhale va supprimer les fichiers temporaires (de plus de 24 h) et caches sélectionnés.\n\nVoulez-vous continuer ?",
         "confirm_explorer_title": "Confirmer le redémarrage d'Explorer",
         "confirm_explorer_msg": "Appliquer ou restaurer le réglage de recherche Bing nécessite de redémarrer l'Explorateur Windows (explorer.exe), ce qui fermera brièvement vos fenêtres d'explorateur.\n\nVoulez-vous continuer ?",
+        "confirm_win_defaults_title": "Aucune sauvegarde — Appliquer les défauts Windows ?",
+        "confirm_win_defaults_msg": "Aucune sauvegarde initiale n'a été trouvée pour un ou plusieurs éléments sélectionnés.\n\nWinExhale peut appliquer les valeurs par défaut standard de Windows à la place, mais ce ne sont PAS vos anciennes valeurs personnelles.\n\nVoulez-vous appliquer les défauts Windows pour les éléments sans sauvegarde ?",
 
         # Debloat Tab
         "debloat_desc": "Sélectionnez les applications préinstallées à supprimer, puis cliquez sur le bouton. "
@@ -1169,6 +1173,7 @@ APP_PACKAGES = [
 
 # ----------------------------------------- system backup & reversibility ----
 
+_ADMIN_OWNER_SID = "S-1-5-32-544"  # BUILTIN\Administrators
 _TRUSTED_ADMIN_SIDS = frozenset({
     "S-1-5-18",      # NT AUTHORITY\SYSTEM
     "S-1-5-32-544",  # BUILTIN\Administrators
@@ -1201,14 +1206,29 @@ _WINREG_TYPE_TO_NAME = {
 }
 
 
+def _parse_typed_reg_data(reg_type, raw_data):
+    if reg_type == "REG_DWORD":
+        return int(raw_data)
+    return str(raw_data)
+
+
+def _is_policy_reg_key(full_key):
+    return "\\policies\\" in f"\\{full_key.lower()}\\"
+
+
 def _build_known_registry_specs():
     """Build strict allowlist of (norm_key, norm_val) -> (canonical_key, canonical_val, allowed_types)."""
     specs = {}
+    applied = {}
     all_tuples = []
     for item in PRIVACY_ITEMS:
-        all_tuples.extend(item.get("regs", ()))
+        for t in item.get("regs", ()):
+            all_tuples.append(t)
+            applied[(t[0].lower(), t[1].lower())] = (t[2], _parse_typed_reg_data(t[2], t[3]))
     for item in ANNOYANCE_ITEMS:
-        all_tuples.extend(item.get("tweak_regs", ()))
+        for t in item.get("tweak_regs", ()):
+            all_tuples.append(t)
+            applied[(t[0].lower(), t[1].lower())] = (t[2], _parse_typed_reg_data(t[2], t[3]))
         all_tuples.extend(item.get("default_regs", ()))
     for full_key, val_name, reg_type, _data in all_tuples:
         norm = (full_key.lower(), val_name.lower())
@@ -1216,15 +1236,81 @@ def _build_known_registry_specs():
             specs[norm] = (full_key, val_name, {reg_type})
         else:
             specs[norm][2].add(reg_type)
-    return specs
+    return specs, applied
 
 
-KNOWN_REGISTRY_SPECS = _build_known_registry_specs()
+KNOWN_REGISTRY_SPECS, _APPLIED_REGISTRY_TARGETS = _build_known_registry_specs()
 KNOWN_SERVICES = frozenset(
     [item["service"] for item in PRIVACY_ITEMS if item.get("service")]
     + ["SysMain", "WSearch"]
 )
 _KNOWN_SERVICES_BY_LOWER = {svc.lower(): svc for svc in KNOWN_SERVICES}
+
+
+def _build_windows_default_registry():
+    """Explicit Windows 10/11 default registry states (used only after explicit user confirmation when no backup exists).
+
+    - Any Policies key (\\Policies\\) is deleted (absent on a clean Windows installation).
+    - Annoyance non-policy keys use ANNOYANCE_ITEMS[*]['default_regs'].
+    - Privacy non-policy keys use documented Windows defaults:
+      * AdvertisingInfo\\Enabled = 1 (DWORD)
+      * Windows Error Reporting\\Disabled = 0 (DWORD)
+      * Windows Error Reporting\\DontShowUI = 0 (DWORD)
+      * Personalization\\Settings\\AcceptedPrivacyPolicy = 1 (DWORD)
+    """
+    defaults = {}
+    # 1. Privacy non-policy explicit defaults
+    privacy_non_policy = {
+        (r"HKCU\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled"): (
+            {"exists": True, "type": "REG_DWORD", "data": 1}
+        ),
+        (r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting", "Disabled"): (
+            {"exists": True, "type": "REG_DWORD", "data": 0}
+        ),
+        (r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting", "DontShowUI"): (
+            {"exists": True, "type": "REG_DWORD", "data": 0}
+        ),
+        (r"HKCU\SOFTWARE\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy"): (
+            {"exists": True, "type": "REG_DWORD", "data": 1}
+        ),
+    }
+    for (k, v), state in privacy_non_policy.items():
+        defaults[(k.lower(), v.lower())] = state
+
+    # 2. Annoyances default_regs (with Policies keys mapped to delete)
+    for item in ANNOYANCE_ITEMS:
+        for full_key, val_name, reg_type, raw_data in item.get("default_regs", ()):
+            norm = (full_key.lower(), val_name.lower())
+            if _is_policy_reg_key(full_key):
+                defaults[norm] = {"exists": False}
+            else:
+                defaults[norm] = {
+                    "exists": True,
+                    "type": reg_type,
+                    "data": _parse_typed_reg_data(reg_type, raw_data),
+                }
+
+    # 3. All remaining Policies keys in PRIVACY_ITEMS / ANNOYANCE_ITEMS -> delete value
+    for norm, (canonical_key, _canonical_val, _allowed) in KNOWN_REGISTRY_SPECS.items():
+        if norm not in defaults and _is_policy_reg_key(canonical_key):
+            defaults[norm] = {"exists": False}
+
+    return defaults
+
+
+WINDOWS_DEFAULT_REGISTRY = _build_windows_default_registry()
+
+# Explicit Windows 10/11 default service states (to be verified on a fresh Windows VM):
+# - DiagTrack: Automatic, Running
+# - dmwappushservice: Manual (Trigger Start since Win10 1511 / Win11), Stopped
+# - SysMain: Automatic, Running
+# - WSearch: AutomaticDelayedStart, Running
+WINDOWS_DEFAULT_SERVICES = {
+    "DiagTrack": {"exists": True, "startup_type": "Automatic", "status": "Running"},
+    "dmwappushservice": {"exists": True, "startup_type": "Manual", "status": "Stopped"},
+    "SysMain": {"exists": True, "startup_type": "Automatic", "status": "Running"},
+    "WSearch": {"exists": True, "startup_type": "AutomaticDelayedStart", "status": "Running"},
+}
 
 
 class _ACL_SIZE_INFORMATION(ctypes.Structure):
@@ -1342,14 +1428,16 @@ def get_path_security_info(path):
 
 
 def verify_secure_backup_path(path):
-    """Refuse reparse points, non-admin owners, NULL DACLs, or non-admin write ACEs."""
+    """Refuse reparse points, non-Administrators owner, NULL DACLs, or non-admin write ACEs."""
     if _is_path_reparse_point(path):
         raise PermissionError(f"Refusing backup path: reparse point detected ({path})")
     owner_sid, write_sids, has_null_dacl = get_path_security_info(path)
     if has_null_dacl:
         raise PermissionError(f"Refusing backup path with NULL DACL ({path})")
-    if owner_sid not in _TRUSTED_ADMIN_SIDS:
-        raise PermissionError(f"Refusing backup path owned by non-admin SID {owner_sid} ({path})")
+    if owner_sid != _ADMIN_OWNER_SID:
+        raise PermissionError(
+            f"Refusing backup path not owned by Administrators ({_ADMIN_OWNER_SID}): owner={owner_sid} ({path})"
+        )
     untrusted_writers = write_sids - _TRUSTED_ADMIN_SIDS
     if untrusted_writers:
         raise PermissionError(
@@ -1370,24 +1458,32 @@ def ensure_secure_backup_dir():
 
     if not os.path.lexists(backup_dir):
         os.mkdir(backup_dir)
-        rc, out = run_simple([
-            system_exe("icacls.exe"),
-            backup_dir,
-            "/inheritance:r",
-            "/grant:r", "*S-1-5-18:(OI)(CI)F",
-            "/grant:r", "*S-1-5-32-544:(OI)(CI)F",
-            "/grant:r", "*S-1-5-32-545:(OI)(CI)RX",
-        ], timeout=30)
-        if rc != 0:
-            raise PermissionError(f"Failed to harden ACL on {backup_dir}: {(out or '').strip()}")
+        try:
+            rc, out = run_simple([
+                system_exe("icacls.exe"),
+                backup_dir,
+                "/inheritance:r",
+                "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                "/grant:r", "*S-1-5-32-544:(OI)(CI)F",
+                "/grant:r", "*S-1-5-32-545:(OI)(CI)RX",
+            ], timeout=30)
+            if rc != 0:
+                raise PermissionError(f"Failed to harden ACL on {backup_dir}: {(out or '').strip()}")
+            verify_secure_backup_path(backup_dir)
+        except Exception:
+            try:
+                if not _is_path_reparse_point(backup_dir):
+                    os.rmdir(backup_dir)  # only removes the empty directory we just created
+            except OSError:
+                pass
+            raise
     else:
         if _is_path_reparse_point(backup_dir):
             raise PermissionError(f"Backup directory is a reparse point: {backup_dir}")
         st = os.lstat(backup_dir)
         if not stat.S_ISDIR(st.st_mode):
             raise PermissionError(f"Backup path is not a directory: {backup_dir}")
-
-    verify_secure_backup_path(backup_dir)
+        verify_secure_backup_path(backup_dir)
 
     if os.path.lexists(backup_file):
         if _is_path_reparse_point(backup_file):
@@ -1398,6 +1494,44 @@ def ensure_secure_backup_dir():
         verify_secure_backup_path(backup_file)
 
     return backup_dir, backup_file
+
+
+def load_system_backup_readonly():
+    """Load backup.json without creating ProgramData\\WinExhale if absent; still verifies existing paths."""
+    program_data = get_known_program_data()
+    if not program_data:
+        raise PermissionError("SHGetKnownFolderPath(ProgramData) returned no path")
+    if _is_path_reparse_point(program_data):
+        raise PermissionError(f"ProgramData is a reparse point: {program_data}")
+    backup_dir = os.path.join(program_data, APP_NAME)
+    backup_file = os.path.join(backup_dir, "backup.json")
+    empty = {"version": 1, "registry": {}, "hkcu": {}, "services": {}, "power_plan": {}}
+    if not os.path.lexists(backup_dir):
+        return empty
+    if _is_path_reparse_point(backup_dir):
+        raise PermissionError(f"Backup directory is a reparse point: {backup_dir}")
+    st = os.lstat(backup_dir)
+    if not stat.S_ISDIR(st.st_mode):
+        raise PermissionError(f"Backup path is not a directory: {backup_dir}")
+    verify_secure_backup_path(backup_dir)
+    if not os.path.lexists(backup_file):
+        return empty
+    if _is_path_reparse_point(backup_file):
+        raise PermissionError(f"Backup file is a reparse point: {backup_file}")
+    st_f = os.lstat(backup_file)
+    if not stat.S_ISREG(st_f.st_mode):
+        raise PermissionError(f"Backup file is not a regular file: {backup_file}")
+    verify_secure_backup_path(backup_file)
+    with open(backup_file, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("backup.json root must be a JSON object")
+    data.setdefault("version", 1)
+    data.setdefault("registry", {})
+    data.setdefault("hkcu", {})
+    data.setdefault("services", {})
+    data.setdefault("power_plan", {})
+    return data
 
 
 def atomic_write_json(path, data):
@@ -1516,9 +1650,14 @@ def validate_service_restore_entry(service_name, entry):
     return canonical_name, startup_type, status
 
 
-def backup_registry_initial(full_key, value_name):
-    """Save initial state of a known registry value to backup.json (never overwriting original)."""
-    spec = KNOWN_REGISTRY_SPECS.get((full_key.lower(), value_name.lower()))
+def backup_registry_initial(full_key, value_name, target_type=None, target_data=None):
+    """Save initial state of a known registry value to backup.json.
+
+    Never overwrites an existing original backup, and never records a value
+    that is already in WinExhale's applied state as the 'original' state.
+    """
+    norm = (full_key.lower(), value_name.lower())
+    spec = KNOWN_REGISTRY_SPECS.get(norm)
     if spec is None:
         raise ValueError(f"Unknown registry target: {full_key}\\{value_name}")
     canonical_key, canonical_val, _allowed = spec
@@ -1537,7 +1676,25 @@ def backup_registry_initial(full_key, value_name):
     if canonical_val in key_map:
         return False  # Never overwrite original backup
 
-    key_map[canonical_val] = read_registry_state(canonical_key, canonical_val)
+    current_state = read_registry_state(canonical_key, canonical_val)
+    applied_spec = _APPLIED_REGISTRY_TARGETS.get(norm)
+    if target_type is not None and target_data is not None:
+        applied_type = target_type
+        applied_val = _parse_typed_reg_data(target_type, target_data)
+    elif applied_spec is not None:
+        applied_type, applied_val = applied_spec
+    else:
+        applied_type, applied_val = None, None
+
+    if (
+        applied_type is not None
+        and current_state.get("exists") is True
+        and current_state.get("type") == applied_type
+        and current_state.get("data") == applied_val
+    ):
+        return False  # Already in WinExhale's applied state; do not record as original
+
+    key_map[canonical_val] = current_state
     save_system_backup(backup)
     return True
 
@@ -1586,7 +1743,11 @@ def read_service_state(service_name):
 
 
 def backup_service_initial(service_name):
-    """Save initial startup type and status of a known service (never overwriting original)."""
+    """Save initial startup type and status of a known service.
+
+    Never overwrites an existing original backup, and never records a service
+    already in WinExhale's applied state (Disabled + Stopped) as 'original'.
+    """
     canonical_name = _KNOWN_SERVICES_BY_LOWER.get(service_name.lower())
     if canonical_name is None:
         raise ValueError(f"Unknown service: {service_name!r}")
@@ -1594,7 +1755,14 @@ def backup_service_initial(service_name):
     services_map = backup.setdefault("services", {})
     if canonical_name in services_map:
         return False  # Never overwrite original backup
-    services_map[canonical_name] = read_service_state(canonical_name)
+    current_state = read_service_state(canonical_name)
+    if (
+        current_state.get("exists") is True
+        and current_state.get("startup_type") == "Disabled"
+        and current_state.get("status") == "Stopped"
+    ):
+        return False  # Already in WinExhale's applied state; do not record as original
+    services_map[canonical_name] = current_state
     save_system_backup(backup)
     return True
 
@@ -1609,7 +1777,7 @@ def get_active_power_plan_guid():
 
 
 def backup_power_plan_initial():
-    """Save initial active power plan GUID to backup.json (never overwriting original)."""
+    """Save initial active power plan GUID to backup.json (never overwriting original or saving HIGH_PERF)."""
     backup = load_system_backup()
     pp_map = backup.setdefault("power_plan", {})
     if pp_map.get("active_guid"):
@@ -1617,6 +1785,8 @@ def backup_power_plan_initial():
     guid = get_active_power_plan_guid()
     if not guid:
         raise RuntimeError("Could not read active power plan GUID")
+    if guid.lower() == HIGH_PERF_GUID.lower():
+        return False  # Already in WinExhale's applied state
     pp_map["active_guid"] = guid
     save_system_backup(backup)
     return True
@@ -1649,18 +1819,55 @@ def is_taskbarda_protected_failure(value_name, ok):
     return (not ok) and str(value_name).lower() == "taskbarda"
 
 
-def restore_registry_from_backup(full_key, value_name):
-    """Restore a known registry value strictly from backup.json.
+def count_missing_backups(reg_targets=(), service_targets=(), check_power=False):
+    """Return (missing_count, total_count) of targets absent from backup.json without creating dirs."""
+    backup = load_system_backup_readonly()
+    sid = None
+    missing = 0
+    total = 0
+    for full_key, val_name in reg_targets:
+        spec = KNOWN_REGISTRY_SPECS.get((full_key.lower(), val_name.lower()))
+        if spec is None:
+            continue
+        total += 1
+        canonical_key, canonical_val, _allowed = spec
+        _root, hive, _subkey = _parse_reg_key(canonical_key)
+        if hive == "HKCU":
+            if sid is None:
+                sid = get_current_user_sid()
+            entry = (backup.get("hkcu") or {}).get(sid, {}).get(canonical_key, {}).get(canonical_val)
+        else:
+            entry = (backup.get("registry") or {}).get(canonical_key, {}).get(canonical_val)
+        if entry is None:
+            missing += 1
+    for svc_name in service_targets:
+        cname = _KNOWN_SERVICES_BY_LOWER.get(svc_name.lower())
+        if cname is None:
+            continue
+        total += 1
+        entry = (backup.get("services") or {}).get(cname)
+        if entry is None or (isinstance(entry, dict) and entry.get("exists") is False):
+            missing += 1
+    if check_power:
+        total += 1
+        if not (backup.get("power_plan") or {}).get("active_guid"):
+            missing += 1
+    return missing, total
+
+
+def restore_registry_from_backup(full_key, value_name, use_windows_defaults=False):
+    """Restore a known registry value strictly from backup.json (or explicit Windows defaults if confirmed).
 
     Returns (action, detail) where action is 'restored', 'deleted', 'no_backup', 'invalid', or 'error'.
     """
-    spec = KNOWN_REGISTRY_SPECS.get((full_key.lower(), value_name.lower()))
+    norm = (full_key.lower(), value_name.lower())
+    spec = KNOWN_REGISTRY_SPECS.get(norm)
     if spec is None:
         return "invalid", f"Unknown registry target: {full_key}\\{value_name}"
     canonical_key, canonical_val, _allowed = spec
     _root, hive, _subkey = _parse_reg_key(canonical_key)
 
-    backup = load_system_backup()
+    backup = load_system_backup_readonly()
     if hive == "HKCU":
         sid = get_current_user_sid()
         entry = (backup.get("hkcu") or {}).get(sid, {}).get(canonical_key, {}).get(canonical_val)
@@ -1668,7 +1875,11 @@ def restore_registry_from_backup(full_key, value_name):
         entry = (backup.get("registry") or {}).get(canonical_key, {}).get(canonical_val)
 
     if entry is None:
-        return "no_backup", ""
+        if not use_windows_defaults:
+            return "no_backup", ""
+        entry = WINDOWS_DEFAULT_REGISTRY.get(norm)
+        if entry is None:
+            return "no_backup", ""
 
     try:
         ckey, cval, exists, rtype, data = validate_registry_restore_entry(canonical_key, canonical_val, entry)
@@ -1712,8 +1923,8 @@ def ps_restore_service(name, startup_type, status):
     )
 
 
-def restore_service_from_backup(service_name):
-    """Restore a known service strictly from backup.json.
+def restore_service_from_backup(service_name, use_windows_defaults=False):
+    """Restore a known service strictly from backup.json (or explicit Windows defaults if confirmed).
 
     Returns (action, detail) where action is 'restored', 'no_backup', 'invalid', or 'error'.
     """
@@ -1721,10 +1932,14 @@ def restore_service_from_backup(service_name):
     if canonical_name is None:
         return "invalid", f"Unknown service: {service_name!r}"
 
-    backup = load_system_backup()
+    backup = load_system_backup_readonly()
     entry = (backup.get("services") or {}).get(canonical_name)
     if entry is None or (isinstance(entry, dict) and entry.get("exists") is False):
-        return "no_backup", ""
+        if not use_windows_defaults:
+            return "no_backup", ""
+        entry = WINDOWS_DEFAULT_SERVICES.get(canonical_name)
+        if entry is None:
+            return "no_backup", ""
 
     try:
         cname, startup_type, status = validate_service_restore_entry(canonical_name, entry)
@@ -2566,6 +2781,7 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         if not self.app._confirm_action(
             self.app.t("confirm_clean_title"),
             self.app.t("confirm_clean_msg"),
+            parent=self,
         ):
             return
         if self._destroyed:
@@ -3136,13 +3352,32 @@ class WinExhaleApp(ctk.CTk):
             except Exception:
                 pass
 
-    def _confirm_action(self, title, message):
-        """Show an integrated dark modal confirmation dialog on the main UI thread."""
+    @staticmethod
+    def _is_window_visible_for_modal(win):
+        """Return True iff win exists and is not minimized (iconic) or withdrawn."""
+        try:
+            if not win.winfo_exists():
+                return False
+            if win.state() in ("iconic", "withdrawn"):
+                return False
+            return bool(win.winfo_viewable())
+        except Exception:
+            return False
+
+    def _confirm_action(self, title, message, parent=None):
+        """Show an integrated dark modal confirmation dialog on the main UI thread.
+
+        Parents the dialog to `parent` (e.g. a floating widget) when provided, and
+        never calls transient() + grab_set() on a minimized/hidden window.
+        """
+        owner = parent if parent is not None else self
+        owner_visible = self._is_window_visible_for_modal(owner)
         result = [False]
-        dlg = ctk.CTkToplevel(self, fg_color=COL_BG)
+        dlg = ctk.CTkToplevel(owner, fg_color=COL_BG)
         dlg.title(title)
         dlg.attributes("-topmost", True)
-        dlg.transient(self)
+        if owner_visible:
+            dlg.transient(owner)
         dlg.resizable(False, False)
         set_dark_titlebar(dlg)
 
@@ -3178,17 +3413,44 @@ class WinExhaleApp(ctk.CTk):
             command=_cancel, btn_type="nav"
         ).pack(side="right", padx=(0, 8))
 
-        w, h = 460, 210
-        x = (self.winfo_screenwidth() - w) // 2
-        y = (self.winfo_screenheight() - h) // 2
+        w, h = 460, 230
+        x = (owner.winfo_screenwidth() - w) // 2
+        y = (owner.winfo_screenheight() - h) // 2
         dlg.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
         try:
             dlg.wait_visibility()
         except Exception:
             pass
-        dlg.grab_set()
-        self.wait_window(dlg)
+        dlg.lift()
+        dlg.focus_force()
+        if owner_visible:
+            dlg.grab_set()
+        owner.wait_window(dlg)
         return result[0]
+
+    def _ask_restore_defaults_if_needed(self, reg_targets=(), service_targets=(), check_power=False):
+        """Check for missing backups and prompt before falling back to generic Windows defaults.
+
+        Returns (proceed, use_windows_defaults).
+        """
+        try:
+            missing, total = count_missing_backups(
+                reg_targets=reg_targets,
+                service_targets=service_targets,
+                check_power=check_power,
+            )
+        except Exception as exc:
+            self.log(self.t("log_backup_err", target="backup.json", err=exc), "error")
+            return False, False
+        if missing == 0:
+            return True, False
+        confirmed = self._confirm_action(
+            self.t("confirm_win_defaults_title"),
+            self.t("confirm_win_defaults_msg"),
+        )
+        if not confirmed and missing == total:
+            return False, False
+        return True, confirmed
 
     # ------------------------------------------------------ language ------
 
@@ -3551,7 +3813,14 @@ class WinExhaleApp(ctk.CTk):
         if not selected:
             self.log(self.t("log_none_selected"), "warn")
             return
-        self._run_task(self._task_privacy_restore, selected)
+        reg_targets = [(k, v) for item, _ in selected for k, v, _t, _d in item.get("regs", [])]
+        svc_targets = [item["service"] for item, _ in selected if item.get("service")]
+        proceed, use_defaults = self._ask_restore_defaults_if_needed(
+            reg_targets=reg_targets, service_targets=svc_targets
+        )
+        if not proceed:
+            return
+        self._run_task(self._task_privacy_restore, selected, use_defaults)
 
     def _log_service_output(self, out):
         for line in (l.strip() for l in out.splitlines()):
@@ -3570,7 +3839,7 @@ class WinExhaleApp(ctk.CTk):
     def _apply_reg_with_backup(self, key, value, rtype, data):
         """Back up initial registry state first; abort write if backup fails."""
         try:
-            backup_registry_initial(key, value)
+            backup_registry_initial(key, value, target_type=rtype, target_data=data)
         except Exception as exc:
             self.log(self.t("log_backup_err", target=f"{key}\\{value}", err=exc), "error")
             return False
@@ -3584,10 +3853,10 @@ class WinExhaleApp(ctk.CTk):
             self.log(self.t("log_reg_err", reg_key=key, value=value, err=err), "error")
         return False
 
-    def _restore_reg_from_backup(self, key, value):
-        """Restore a known registry value from backup.json (delete if originally absent)."""
+    def _restore_reg_from_backup(self, key, value, use_windows_defaults=False):
+        """Restore a known registry value from backup.json (or explicit Windows defaults if confirmed)."""
         try:
-            action, detail = restore_registry_from_backup(key, value)
+            action, detail = restore_registry_from_backup(key, value, use_windows_defaults=use_windows_defaults)
         except Exception as exc:
             self.log(self.t("log_backup_err", target=f"{key}\\{value}", err=exc), "error")
             return False
@@ -3620,10 +3889,10 @@ class WinExhaleApp(ctk.CTk):
         self._log_service_output(out)
         return True
 
-    def _restore_service_from_backup(self, service_name):
-        """Restore a known service strictly from backup.json."""
+    def _restore_service_from_backup(self, service_name, use_windows_defaults=False):
+        """Restore a known service strictly from backup.json (or explicit Windows defaults if confirmed)."""
         try:
-            action, detail = restore_service_from_backup(service_name)
+            action, detail = restore_service_from_backup(service_name, use_windows_defaults=use_windows_defaults)
         except Exception as exc:
             self.log(self.t("log_backup_err", target=service_name, err=exc), "error")
             return False
@@ -3648,13 +3917,13 @@ class WinExhaleApp(ctk.CTk):
                 self._apply_reg_with_backup(key, value, rtype, data)
         self.log(self.t("log_priv_done"), "success")
 
-    def _task_privacy_restore(self, selected):
+    def _task_privacy_restore(self, selected, use_windows_defaults=False):
         self.log(self.t("log_priv_restore", n=len(selected)), "info")
         for item, _var in selected:
             if item.get("service"):
-                self._restore_service_from_backup(item["service"])
+                self._restore_service_from_backup(item["service"], use_windows_defaults=use_windows_defaults)
             for key, value, _rtype, _data in item.get("regs", []):
-                self._restore_reg_from_backup(key, value)
+                self._restore_reg_from_backup(key, value, use_windows_defaults=use_windows_defaults)
         self.log(self.t("log_priv_restored"), "success")
 
     # ---------------------------------------------------------- tab: perf ---
@@ -3705,7 +3974,13 @@ class WinExhaleApp(ctk.CTk):
         self._run_task(self._task_perf, keys, False)
 
     def on_perf_restore(self):
-        self._run_task(self._task_perf, ["sysmain", "wsearch", "power"], True)
+        proceed, use_defaults = self._ask_restore_defaults_if_needed(
+            service_targets=("SysMain", "WSearch"),
+            check_power=True,
+        )
+        if not proceed:
+            return
+        self._run_task(self._task_perf, ["sysmain", "wsearch", "power"], True, use_defaults)
 
     def _set_power_plan(self, guid):
         powercfg = system_exe("powercfg.exe")
@@ -3719,11 +3994,11 @@ class WinExhaleApp(ctk.CTk):
             return rc3 == 0
         return False
 
-    def _task_perf(self, keys, restore):
+    def _task_perf(self, keys, restore, use_windows_defaults=False):
         self.log(self.t("log_perf_restore" if restore else "log_perf_start"), "info")
         if "sysmain" in keys:
             if restore:
-                if self._restore_service_from_backup("SysMain"):
+                if self._restore_service_from_backup("SysMain", use_windows_defaults=use_windows_defaults):
                     for key, var in self._perf_vars:
                         if key == "sysmain":
                             self._post(lambda v=var: v.set(False))
@@ -3731,7 +4006,7 @@ class WinExhaleApp(ctk.CTk):
                 self._disable_service_with_backup("SysMain")
         if "wsearch" in keys:
             if restore:
-                if self._restore_service_from_backup("WSearch"):
+                if self._restore_service_from_backup("WSearch", use_windows_defaults=use_windows_defaults):
                     for key, var in self._perf_vars:
                         if key == "wsearch":
                             self._post(lambda v=var: v.set(False))
@@ -3740,17 +4015,20 @@ class WinExhaleApp(ctk.CTk):
         if "power" in keys:
             if restore:
                 try:
-                    saved = (load_system_backup().get("power_plan") or {}).get("active_guid")
+                    saved = (load_system_backup_readonly().get("power_plan") or {}).get("active_guid")
                 except Exception as exc:
                     self.log(self.t("log_backup_err", target="power_plan", err=exc), "error")
                 else:
-                    guid = BALANCED_GUID
+                    guid = None
                     if isinstance(saved, str):
                         try:
                             guid = str(uuid.UUID(saved))
                         except ValueError:
                             self.log(self.t("log_restore_invalid", target="power_plan", err=saved), "error")
-                            guid = None
+                    elif use_windows_defaults:
+                        guid = BALANCED_GUID
+                    else:
+                        self.log(self.t("log_restore_no_backup", target="power_plan"), "warn")
                     if guid is not None:
                         if self._set_power_plan(guid):
                             self.log(self.t("log_pp_balanced"), "success")
@@ -3827,22 +4105,26 @@ class WinExhaleApp(ctk.CTk):
         if not selected:
             self.log(self.t("log_none_selected"), "warn")
             return
+        reg_targets = [(k, v) for item, _ in selected for k, v, _t, _d in item.get("tweak_regs", [])]
+        proceed, use_defaults = self._ask_restore_defaults_if_needed(reg_targets=reg_targets)
+        if not proceed:
+            return
         if any(item["key"] == "bing_search" for item, _var in selected):
             if not self._confirm_action(
                 self.t("confirm_explorer_title"),
                 self.t("confirm_explorer_msg"),
             ):
                 return
-        self._run_task(self._task_annoyances, selected, True)
+        self._run_task(self._task_annoyances, selected, True, use_defaults)
 
-    def _task_annoyances(self, selected, restore):
+    def _task_annoyances(self, selected, restore, use_windows_defaults=False):
         key = "log_annoy_restore" if restore else "log_annoy_start"
         self.log(self.t(key, n=len(selected)), "info")
         bing_changed = False
         for item, _var in selected:
             if restore:
                 for rkey, rval, _rtype, _rdata in item["tweak_regs"]:
-                    if self._restore_reg_from_backup(rkey, rval) and item["key"] == "bing_search":
+                    if self._restore_reg_from_backup(rkey, rval, use_windows_defaults=use_windows_defaults) and item["key"] == "bing_search":
                         bing_changed = True
             else:
                 for rkey, rval, rtype, rdata in item["tweak_regs"]:

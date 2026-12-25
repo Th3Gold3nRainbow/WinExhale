@@ -60,11 +60,13 @@ class _FakeAppForLot3:
     _task_annoyances = app_main.WinExhaleApp._task_annoyances
     _task_debloat = app_main.WinExhaleApp._task_debloat
     _task_clean = app_main.WinExhaleApp._task_clean
+    _ask_restore_defaults_if_needed = app_main.WinExhaleApp._ask_restore_defaults_if_needed
     on_debloat = app_main.WinExhaleApp.on_debloat
     on_clean = app_main.WinExhaleApp.on_clean
     on_annoyances = app_main.WinExhaleApp.on_annoyances
     on_annoyances_restore = app_main.WinExhaleApp.on_annoyances_restore
     on_privacy_restore = app_main.WinExhaleApp.on_privacy_restore
+    on_perf_restore = app_main.WinExhaleApp.on_perf_restore
 
     def log(self, message, level="info"):
         self.logs.append((message, level))
@@ -73,8 +75,8 @@ class _FakeAppForLot3:
         fn()
         return True
 
-    def _confirm_action(self, title, message):
-        self.confirm_calls.append((title, message))
+    def _confirm_action(self, title, message, parent=None):
+        self.confirm_calls.append((title, message, parent))
         return self._confirm_result
 
     def _run_task(self, fn, *args):
@@ -162,6 +164,42 @@ class TestProgramDataSecurityAndAcl(unittest.TestCase):
             self.assertIn("*S-1-5-32-544:(OI)(CI)F", called_cmd)
             self.assertIn("*S-1-5-32-545:(OI)(CI)RX", called_cmd)
 
+    def test_fresh_dir_removed_if_icacls_or_admin_owner_check_fails(self):
+        # Case 1: icacls fails right after mkdir -> empty dir must be removed
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_pd_fail1_") as root:
+            expected_dir = os.path.join(root, "WinExhale")
+            with mock.patch.object(app_main, "get_known_program_data", return_value=root), \
+                 mock.patch.object(app_main, "run_simple", return_value=(5, "Access denied")):
+                with self.assertRaises(PermissionError):
+                    app_main.ensure_secure_backup_dir()
+            self.assertFalse(os.path.exists(expected_dir), "Fresh empty dir must be deleted when icacls fails")
+
+        # Case 2: icacls succeeds, but owner is NOT Administrators (S-1-5-32-544) -> empty dir must be removed
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_pd_fail2_") as root:
+            expected_dir = os.path.join(root, "WinExhale")
+            with mock.patch.object(app_main, "get_known_program_data", return_value=root), \
+                 mock.patch.object(app_main, "run_simple", return_value=(0, "")), \
+                 mock.patch.object(
+                     app_main, "get_path_security_info",
+                     return_value=("S-1-5-18", {"S-1-5-18", "S-1-5-32-544"}, False),
+                 ):
+                with self.assertRaises(PermissionError):
+                    app_main.ensure_secure_backup_dir()
+            self.assertFalse(os.path.exists(expected_dir), "Fresh empty dir must be deleted when owner != Administrators")
+
+        # Case 3: Pre-existing dir owned by non-Administrators -> refused and NOT deleted
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_pd_pre_") as root:
+            pre_dir = os.path.join(root, "WinExhale")
+            os.makedirs(pre_dir)
+            with mock.patch.object(app_main, "get_known_program_data", return_value=root), \
+                 mock.patch.object(
+                     app_main, "get_path_security_info",
+                     return_value=("S-1-5-18", {"S-1-5-18", "S-1-5-32-544"}, False),
+                 ):
+                with self.assertRaises(PermissionError):
+                    app_main.ensure_secure_backup_dir()
+            self.assertTrue(os.path.isdir(pre_dir), "Pre-existing dir must not be deleted")
+
 
 class TestBackupIntegritySidAtomicAndNoOverwrite(unittest.TestCase):
     def _secure_ctx(self, pd_root):
@@ -218,6 +256,47 @@ class TestBackupIntegritySidAtomicAndNoOverwrite(unittest.TestCase):
             m_ps.assert_not_called()
 
         self.assertTrue(any("unsafe ACL" in msg and lvl == "error" for msg, lvl in app.logs))
+
+    def test_already_applied_state_is_not_recorded_as_original(self):
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_already_") as root:
+            p1, p2, p3 = self._secure_ctx(root)
+            sid = "S-1-5-21-1-2-3-1001"
+            sticky_key = r"HKCU\Control Panel\Accessibility\StickyKeys"
+            tel_key = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
+            with p1, p2, p3, mock.patch.object(app_main, "get_current_user_sid", return_value=sid):
+                # Registry HKCU already at WinExhale applied value ("506") -> not recorded
+                with mock.patch.object(
+                    app_main, "read_registry_state",
+                    return_value={"exists": True, "type": "REG_SZ", "data": "506"},
+                ):
+                    self.assertFalse(app_main.backup_registry_initial(sticky_key, "Flags"))
+
+                # Registry HKLM already at WinExhale applied value (1) -> not recorded
+                with mock.patch.object(
+                    app_main, "read_registry_state",
+                    return_value={"exists": True, "type": "REG_DWORD", "data": 1},
+                ):
+                    self.assertFalse(app_main.backup_registry_initial(tel_key, "AllowTelemetry"))
+
+                # Service already Disabled + Stopped -> not recorded
+                with mock.patch.object(
+                    app_main, "read_service_state",
+                    return_value={"exists": True, "startup_type": "Disabled", "status": "Stopped"},
+                ):
+                    self.assertFalse(app_main.backup_service_initial("DiagTrack"))
+
+                # Power plan already HIGH_PERF_GUID -> not recorded
+                with mock.patch.object(
+                    app_main, "get_active_power_plan_guid",
+                    return_value=app_main.HIGH_PERF_GUID,
+                ):
+                    self.assertFalse(app_main.backup_power_plan_initial())
+
+                data = app_main.load_system_backup()
+            self.assertNotIn("Flags", (data.get("hkcu") or {}).get(sid, {}).get(sticky_key, {}))
+            self.assertNotIn("AllowTelemetry", (data.get("registry") or {}).get(tel_key, {}))
+            self.assertNotIn("DiagTrack", data.get("services") or {})
+            self.assertNotIn("active_guid", data.get("power_plan") or {})
 
 
 class TestRestoreValidationAndReversibility(unittest.TestCase):
@@ -374,6 +453,104 @@ class TestRestoreValidationAndReversibility(unittest.TestCase):
                 m_del.assert_not_called()
                 m_ps.assert_not_called()
 
+    def test_windows_defaults_table_and_confirmed_fallback_without_backup(self):
+        # Every known registry spec has an explicit Windows default; all Policies keys delete
+        for norm, (ckey, _cval, _allowed) in app_main.KNOWN_REGISTRY_SPECS.items():
+            self.assertIn(norm, app_main.WINDOWS_DEFAULT_REGISTRY, f"Missing Windows default for {norm}")
+            if "\\policies\\" in f"\\{ckey.lower()}\\":
+                self.assertEqual(app_main.WINDOWS_DEFAULT_REGISTRY[norm], {"exists": False})
+        for svc in app_main.KNOWN_SERVICES:
+            self.assertIn(svc, app_main.WINDOWS_DEFAULT_SERVICES)
+        self.assertEqual(app_main.WINDOWS_DEFAULT_SERVICES["dmwappushservice"]["startup_type"], "Manual")
+        self.assertEqual(app_main.WINDOWS_DEFAULT_SERVICES["WSearch"]["startup_type"], "AutomaticDelayedStart")
+
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_windef_") as root:
+            # No WinExhale dir / no backup.json at all
+            sid = "S-1-5-21-1-2-3-1001"
+            with mock.patch.object(app_main, "get_known_program_data", return_value=root), \
+                 mock.patch.object(app_main, "get_current_user_sid", return_value=sid):
+                # Without confirmation flag, restore skips and NEVER creates ProgramData\WinExhale
+                act, _ = app_main.restore_registry_from_backup(
+                    r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry",
+                    use_windows_defaults=False,
+                )
+                self.assertEqual(act, "no_backup")
+                self.assertFalse(os.path.exists(os.path.join(root, "WinExhale")))
+
+                # With confirmation flag: Policy key is deleted
+                with mock.patch.object(app_main, "delete_registry_value", return_value=(True, "")) as m_del:
+                    act, _ = app_main.restore_registry_from_backup(
+                        r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry",
+                        use_windows_defaults=True,
+                    )
+                    self.assertEqual(act, "deleted")
+                    m_del.assert_called_once()
+
+                # With confirmation flag: Annoyance non-policy key uses default_regs ("510")
+                with mock.patch.object(app_main, "apply_registry_value", return_value=(True, "")) as m_add:
+                    act, detail = app_main.restore_registry_from_backup(
+                        r"HKCU\Control Panel\Accessibility\StickyKeys", "Flags",
+                        use_windows_defaults=True,
+                    )
+                    self.assertEqual((act, detail), ("restored", "510"))
+                    m_add.assert_called_once_with(
+                        r"HKCU\Control Panel\Accessibility\StickyKeys", "Flags", "REG_SZ", "510"
+                    )
+
+                # With confirmation flag: Service dmwappushservice restored to Manual / Stopped
+                with mock.patch.object(app_main, "run_powershell", return_value=(0, "SVC_OK:dmwappushservice\n")) as m_ps:
+                    act, _ = app_main.restore_service_from_backup("dmwappushservice", use_windows_defaults=True)
+                    self.assertEqual(act, "restored")
+                    self.assertIn("-StartupType Manual", m_ps.call_args[0][0])
+                    self.assertIn("Stop-Service", m_ps.call_args[0][0])
+
+                # UI confirmation gates Privacy / Annoyances / Performance restore when no backup exists
+                app = _FakeAppForLot3(lang="en", confirm_result=False)
+                diag = next(it for it in app_main.PRIVACY_ITEMS if it["key"] == "diagtrack")
+                app._privacy_vars = [(diag, _DummyVar(True))]
+                app.on_privacy_restore()
+                self.assertEqual(len(app.confirm_calls), 1)
+                self.assertEqual(app.tasks_started, [])
+
+                app._confirm_result = True
+                app.on_perf_restore()
+                self.assertEqual(len(app.tasks_started), 1)
+                self.assertEqual(app.tasks_started[0][1][-1], True)  # use_windows_defaults=True
+
+
+class TestReadOnlyRealWindowsApis(unittest.TestCase):
+    """Strictly read-only, unmocked tests against real Windows APIs."""
+
+    def test_real_readonly_get_current_user_sid(self):
+        sid = app_main.get_current_user_sid()
+        self.assertIsInstance(sid, str)
+        self.assertRegex(sid, r"^S-1-5-\d+(-\d+)*$")
+
+    def test_real_readonly_get_path_security_info_temp_and_windows_dir(self):
+        # 1. Windows directory (read-only)
+        win_dir = app_main.get_windows_dir()
+        owner_sid, write_sids, has_null_dacl = app_main.get_path_security_info(win_dir)
+        self.assertFalse(has_null_dacl)
+        self.assertRegex(owner_sid, r"^S-1-\d+(-\d+)*$")
+        self.assertIsInstance(write_sids, set)
+        self.assertNotIn("S-1-5-32-545", write_sids, "BUILTIN\\Users must not have write access to Windows dir")
+
+        # 2. Fresh temporary directory (read-only inspection)
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_acl_ro_") as tmp_dir:
+            t_owner, t_writers, t_null = app_main.get_path_security_info(tmp_dir)
+            self.assertFalse(t_null)
+            self.assertRegex(t_owner, r"^S-1-\d+(-\d+)*$")
+            self.assertTrue(len(t_writers) >= 1)
+
+    def test_real_readonly_read_service_state(self):
+        state = app_main.read_service_state("WSearch")
+        self.assertIsInstance(state, dict)
+        self.assertIn("exists", state)
+        self.assertIsInstance(state["exists"], bool)
+        if state["exists"]:
+            self.assertIn(state["startup_type"], app_main._ALLOWED_SERVICE_STARTUPS)
+            self.assertIn(state["status"], app_main._ALLOWED_SERVICE_STATUSES)
+
 
 class TestUiDefaultsConfirmationsAndTaskbarDa(unittest.TestCase):
     def test_perf_and_annoyances_switches_default_to_false(self):
@@ -408,7 +585,7 @@ class TestUiDefaultsConfirmationsAndTaskbarDa(unittest.TestCase):
         self.assertEqual(len(app2.confirm_calls), 1)
         self.assertEqual(app2.tasks_started, [])
 
-        # Annoyances with bing_search cancelled -> no task started
+        # Annoyances with bing_search cancelled -> no task started (mock backup present so Explorer prompt runs)
         bing_item = next(it for it in app_main.ANNOYANCE_ITEMS if it["key"] == "bing_search")
         sticky_item = next(it for it in app_main.ANNOYANCE_ITEMS if it["key"] == "sticky_keys")
         app3 = _FakeAppForLot3(confirm_result=False)
@@ -416,7 +593,8 @@ class TestUiDefaultsConfirmationsAndTaskbarDa(unittest.TestCase):
         app3.on_annoyances()
         self.assertEqual(len(app3.confirm_calls), 1)
         self.assertEqual(app3.tasks_started, [])
-        app3.on_annoyances_restore()
+        with mock.patch.object(app_main, "count_missing_backups", return_value=(0, 3)):
+            app3.on_annoyances_restore()
         self.assertEqual(len(app3.confirm_calls), 2)
         self.assertEqual(app3.tasks_started, [])
 
@@ -426,6 +604,60 @@ class TestUiDefaultsConfirmationsAndTaskbarDa(unittest.TestCase):
         app4.on_annoyances()
         self.assertEqual(app4.confirm_calls, [])
         self.assertEqual(len(app4.tasks_started), 1)
+
+    def test_widget_confirmation_uses_widget_parent_and_never_grabs_minimized_window(self):
+        # 1. JunkCleanerWidget passes parent=self to _confirm_action
+        app = _FakeAppForLot3(confirm_result=False)
+        widget = object.__new__(app_main.JunkCleanerWidget)
+        widget.app = app
+        widget._destroyed = False
+        widget._clean_async()
+        self.assertEqual(len(app.confirm_calls), 1)
+        self.assertIs(app.confirm_calls[0][2], widget)
+
+        # 2. _is_window_visible_for_modal rejects iconic/withdrawn windows
+        iconic_win = mock.Mock()
+        iconic_win.winfo_exists.return_value = True
+        iconic_win.state.return_value = "iconic"
+        iconic_win.winfo_viewable.return_value = False
+        self.assertFalse(app_main.WinExhaleApp._is_window_visible_for_modal(iconic_win))
+
+        visible_win = mock.Mock()
+        visible_win.winfo_exists.return_value = True
+        visible_win.state.return_value = "normal"
+        visible_win.winfo_viewable.return_value = True
+        self.assertTrue(app_main.WinExhaleApp._is_window_visible_for_modal(visible_win))
+
+        # 3. _confirm_action on a minimized owner NEVER calls transient() or grab_set()
+        fake_self = mock.Mock()
+        fake_self.t = lambda k, **kw: k
+        fake_self._is_window_visible_for_modal = app_main.WinExhaleApp._is_window_visible_for_modal
+        iconic_win.winfo_screenwidth.return_value = 1920
+        iconic_win.winfo_screenheight.return_value = 1080
+        fake_dlg = mock.Mock()
+        with mock.patch.object(app_main.ctk, "CTkToplevel", return_value=fake_dlg) as m_top, \
+             mock.patch.object(app_main.ctk, "CTkFrame", return_value=mock.Mock()), \
+             mock.patch.object(app_main.ctk, "CTkLabel", return_value=mock.Mock()), \
+             mock.patch.object(app_main, "CyberButton", return_value=mock.Mock()), \
+             mock.patch.object(app_main, "set_dark_titlebar"):
+            app_main.WinExhaleApp._confirm_action(fake_self, "Title", "Message", parent=iconic_win)
+        m_top.assert_called_once_with(iconic_win, fg_color=app_main.COL_BG)
+        fake_dlg.transient.assert_not_called()
+        fake_dlg.grab_set.assert_not_called()
+
+        # 4. _confirm_action on a visible owner DOES call transient(owner) and grab_set()
+        visible_win.winfo_screenwidth.return_value = 1920
+        visible_win.winfo_screenheight.return_value = 1080
+        fake_dlg2 = mock.Mock()
+        with mock.patch.object(app_main.ctk, "CTkToplevel", return_value=fake_dlg2) as m_top2, \
+             mock.patch.object(app_main.ctk, "CTkFrame", return_value=mock.Mock()), \
+             mock.patch.object(app_main.ctk, "CTkLabel", return_value=mock.Mock()), \
+             mock.patch.object(app_main, "CyberButton", return_value=mock.Mock()), \
+             mock.patch.object(app_main, "set_dark_titlebar"):
+            app_main.WinExhaleApp._confirm_action(fake_self, "Title", "Message", parent=visible_win)
+        m_top2.assert_called_once_with(visible_win, fg_color=app_main.COL_BG)
+        fake_dlg2.transient.assert_called_once_with(visible_win)
+        fake_dlg2.grab_set.assert_called_once()
 
     def test_taskbarda_refusal_is_detected_and_reported_clearly(self):
         app = _FakeAppForLot3(lang="en")
@@ -454,13 +686,14 @@ class TestUiDefaultsConfirmationsAndTaskbarDa(unittest.TestCase):
         diag_item = next(it for it in app_main.PRIVACY_ITEMS if it["key"] == "diagtrack")
         adid_item = next(it for it in app_main.PRIVACY_ITEMS if it["key"] == "adid")
         app._privacy_vars = [(diag_item, _DummyVar(True)), (adid_item, _DummyVar(True))]
-        app.on_privacy_restore()
+        with mock.patch.object(app_main, "count_missing_backups", return_value=(0, 3)):
+            app.on_privacy_restore()
         self.assertEqual(len(app.tasks_started), 1)
 
         with mock.patch.object(app_main, "restore_service_from_backup", return_value=("restored", "SVC_OK:DiagTrack\n")) as m_svc, \
              mock.patch.object(app_main, "restore_registry_from_backup", return_value=("deleted", "")) as m_reg:
             app._task_privacy_restore([(diag_item, _DummyVar(True)), (adid_item, _DummyVar(True))])
-        m_svc.assert_called_once_with("DiagTrack")
+        m_svc.assert_called_once_with("DiagTrack", use_windows_defaults=False)
         self.assertEqual(m_reg.call_count, len(adid_item["regs"]))
 
 
