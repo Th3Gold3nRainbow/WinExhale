@@ -106,13 +106,62 @@ class TestDarkTitlebarAndLazyTabs(unittest.TestCase):
                 initial_count = _count_widgets(app)
                 self.assertLess(initial_count, 200)
 
-                # Clicking Privacy tab lazily builds it on demand
+                # Toggle first Debloat item, switch through tabs, and verify:
+                # 1) inactive tab widgets are destroyed (widget count stays lean, never 750)
+                # 2) user selections persist when returning to Debloat
+                first_app, first_var = app._debloat_vars[0]
+                first_var.set(True)
+                app._state_debloat[first_app["pattern"]] = True
+
                 app.tabview._segmented_button_callback("Privacy")
                 self.assertIn("Privacy", app._built_tabs)
-                self.assertGreater(_count_widgets(app), initial_count)
+                self.assertLess(_count_widgets(app), 220)
+
+                app.tabview._segmented_button_callback("Performance")
+                app.tabview._segmented_button_callback("DNS Optimizer")
+                app.tabview._segmented_button_callback("Junk Cleaner")
+                self.assertLess(_count_widgets(app), 220)
+
+                # Return to Debloat -> selection preserved
+                app.tabview._segmented_button_callback("Debloat")
+                self.assertTrue(app._debloat_vars[0][1].get())
             finally:
                 app.destroy()
                 app_main.configure_startup_dpi_scaling(scale=1.0)
+
+    def test_pure_tcl_configure_filter_and_smooth_drag_throttling(self):
+        app_main.configure_startup_dpi_scaling(scale=1.0)
+        ctk.set_appearance_mode("dark")
+        theme_path = app_main.find_resource("winexhale_theme.json") or "winexhale_theme.json"
+        ctk.set_default_color_theme(theme_path)
+
+        with mock.patch.object(app_main, "load_config", return_value={"language": "en"}), \
+             mock.patch.object(app_main, "scan_startup_items", return_value=[]), \
+             mock.patch.object(app_main, "get_active_network_adapter", return_value="Ethernet"):
+            app = app_main.WinExhaleApp()
+            try:
+                app.update()
+                # 1. Pure-Tcl <Configure> script filters position-only moves with 0 Python calls
+                bind_script = app.tk.call("bind", str(app), "<Configure>")
+                self.assertIn("::wx_cfg_w", bind_script)
+                self.assertIn("::wx_cfg_h", bind_script)
+
+                # 2. Smooth 125 Hz drag handler throttles rapid motion bursts and snaps on release
+                state = getattr(app, "_smooth_drag_state", None)
+                self.assertIsNotNone(state)
+                drag_target = app.header._canvas
+                drag_target.event_generate("<ButtonPress-1>", x=10, y=10, rootx=200, rooty=200)
+                for i in range(60):
+                    drag_target.event_generate("<B1-Motion>", x=10, y=10, rootx=200 + i, rooty=200 + i)
+                drag_target.event_generate("<ButtonRelease-1>", x=10, y=10, rootx=259, rooty=259)
+                app.update()
+
+                self.assertGreater(state["throttled_count"], 40)
+                self.assertGreaterEqual(state["passed_count"], 1)
+                self.assertFalse(state["dragging"])
+                self.assertIsNone(state["pending_pos"])
+            finally:
+                app.destroy()
 
 
 if __name__ == "__main__":

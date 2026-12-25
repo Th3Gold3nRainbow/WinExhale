@@ -43,19 +43,61 @@ import customtkinter as ctk
 class CyberButton(ctk.CTkButton):
     def __init__(self, *args, btn_type="primary", **kwargs):
         if btn_type == "primary":
-            kwargs.update({"fg_color": "#6366f1", "hover_color": "#7c3aed", "text_color": "#ffffff", "corner_radius": 8})
+            kwargs.update({
+                "fg_color": "#00E5FF",
+                "hover_color": "#38F0FF",
+                "text_color": "#041019",
+                "border_width": 0,
+                "corner_radius": 8,
+            })
             if "font" not in kwargs:
-                kwargs["font"] = ctk.CTkFont(weight="bold")
-        elif btn_type == "nav":
-            kwargs.update({"fg_color": "#17122a", "hover_color": "#20193b", "text_color": "#cbd5e1", "border_width": 1, "border_color": "#2f254e", "corner_radius": 6})
+                kwargs["font"] = (FONT_FAMILY, 12, "bold")
+        elif btn_type in ("nav", "secondary"):
+            kwargs.update({
+                "fg_color": "#121A2E",
+                "hover_color": "#1A2744",
+                "text_color": "#E2E8F0",
+                "border_width": 1,
+                "border_color": "#233556",
+                "corner_radius": 8,
+            })
+        elif btn_type == "accent_outline":
+            kwargs.update({
+                "fg_color": "#0A2233",
+                "hover_color": "#10324A",
+                "text_color": "#00E5FF",
+                "border_width": 1,
+                "border_color": "#00B8D4",
+                "corner_radius": 8,
+            })
+            if "font" not in kwargs:
+                kwargs["font"] = (FONT_FAMILY, 12, "bold")
+        elif btn_type == "purple":
+            kwargs.update({
+                "fg_color": "#7C3AED",
+                "hover_color": "#9333EA",
+                "text_color": "#FFFFFF",
+                "border_width": 1,
+                "border_color": "#A855F7",
+                "corner_radius": 8,
+            })
+            if "font" not in kwargs:
+                kwargs["font"] = (FONT_FAMILY, 12, "bold")
         elif btn_type == "danger":
-            kwargs.update({"fg_color": "#28101a", "hover_color": "#dc2626", "text_color": "#fecaca", "border_width": 1, "border_color": "#7f1d1d", "corner_radius": 8})
-        
+            kwargs.update({
+                "fg_color": "#260D1A",
+                "hover_color": "#E11D48",
+                "text_color": "#FDA4AF",
+                "border_width": 1,
+                "border_color": "#9F1239",
+                "corner_radius": 8,
+            })
+
         super().__init__(*args, **kwargs)
-        
+
         if btn_type == "danger":
-            self.bind("<Enter>", lambda e: self.configure(text_color="#ffffff"))
-            self.bind("<Leave>", lambda e: self.configure(text_color="#fecaca"))
+            self.bind("<Enter>", lambda e: self.configure(text_color="#FFFFFF"))
+            self.bind("<Leave>", lambda e: self.configure(text_color="#FDA4AF"))
 
 
 try:
@@ -77,21 +119,29 @@ APP_VERSION = "1.3.1"
 # (Win32 drag declarations removed — widgets use pure-Tkinter coordinate drag)
 
 # ---------------------------------------------------------------- palette ---
-COL_BG = "#08070d"
-COL_CARD = "#120e20"
-COL_CARD_2 = "#18132b"
-COL_BORDER = "#261e40"
-COL_ACCENT = "#6366f1"
-COL_ACCENT_HOVER = "#7c3aed"
-COL_ACCENT_DARK = "#4338ca"
-COL_TEXT = "#f8fafc"
-COL_TEXT_DIM = "#7e769c"
-COL_SUCCESS = "#34D399"
+COL_BG = "#06080F"
+COL_SIDEBAR = "#090D18"
+COL_CARD = "#0D1322"
+COL_CARD_2 = "#121A2E"
+COL_CARD_HOVER = "#17223B"
+COL_BORDER = "#1B2945"
+COL_BORDER_NEON = "#00E5FF"
+COL_ACCENT = "#00E5FF"
+COL_ACCENT_HOVER = "#38F0FF"
+COL_ACCENT_DARK = "#0891B2"
+COL_ACCENT_SOFT = "#0A2233"
+COL_NEON_PURPLE = "#A855F7"
+COL_NEON_PURPLE_HOVER = "#C084FC"
+COL_NEON_PURPLE_SOFT = "#1E1136"
+COL_TEXT = "#F1F5F9"
+COL_TEXT_DIM = "#7C8EA8"
+COL_SUCCESS = "#00F5A0"
 COL_WARN = "#FBBF24"
-COL_ERROR = "#F87171"
-COL_DANGER = "#F87171"   # alias used by widget close-button hover
-COL_CONSOLE_BG = "#1E1E1E"
-COL_ON_ACCENT = "#0F172A"
+COL_ERROR = "#FF3B6B"
+COL_DANGER = "#FF3B6B"   # alias used by widget close-button hover
+COL_DANGER_BG = "#260D1A"
+COL_CONSOLE_BG = "#05070D"
+COL_ON_ACCENT = "#041019"
 
 FONT_FAMILY = "Segoe UI"
 FONT_MONO = "Consolas"
@@ -517,6 +567,29 @@ TRANSLATIONS = {
         "btn_restore_point": "Create System Restore Point",
         "console_title": "Live Console",
         "btn_clear": "Clear",
+        "console_collapse": "Hide",
+        "console_expand": "Show",
+        "nav_group_system": "SYSTEM",
+        "nav_group_network": "NETWORK & APPS",
+        "nav_group_maintenance": "MAINTENANCE",
+        "nav_group_widgets": "QUICK WIDGETS",
+        "badge_admin": "ADMIN",
+        "status_ready": "READY",
+        "status_busy": "RUNNING...",
+        "selected_count": "{n} / {total} selected",
+        "btn_widget_junk_short": "Junk",
+        "btn_widget_dns_short": "DNS",
+        "badge_service": "SERVICE",
+        "badge_registry": "REGISTRY",
+        "badge_explorer_restart": "RESTARTS EXPLORER",
+        "badge_win11_protected": "WIN 11 PROTECTED",
+        "perf_sysmain_desc": "Reduces background disk preloading on SSD/NVMe drives.",
+        "perf_wsearch_desc": "Stops background file indexing to lower CPU and disk usage.",
+        "perf_powerplan_desc": "Activates Windows High Performance scheme for lower latency.",
+        "clean_user_temp_desc": "Safe cleanup of %LOCALAPPDATA%\\Temp files older than 24 h.",
+        "clean_win_temp_desc": "Safe cleanup of Windows\\Temp files older than 24 h.",
+        "clean_dns_desc": "Clears the local Windows DNS resolver cache (ipconfig /flushdns).",
+        "clean_shader_desc": "Removes obsolete DirectX, NVIDIA, and AMD shader caches.",
 
         # Tabs
         "tab_debloat": "Debloat",
@@ -717,12 +790,35 @@ TRANSLATIONS = {
         "btn_restore_point": "Créer un point de restauration",
         "console_title": "Journal en direct",
         "btn_clear": "Effacer",
+        "console_collapse": "Masquer",
+        "console_expand": "Afficher",
+        "nav_group_system": "SYSTÈME",
+        "nav_group_network": "RÉSEAU & APPS",
+        "nav_group_maintenance": "MAINTENANCE",
+        "nav_group_widgets": "WIDGETS RAPIDES",
+        "badge_admin": "ADMIN",
+        "status_ready": "PRÊT",
+        "status_busy": "EN COURS...",
+        "selected_count": "{n} / {total} sélectionné(s)",
+        "btn_widget_junk_short": "Nettoyage",
+        "btn_widget_dns_short": "DNS",
+        "badge_service": "SERVICE",
+        "badge_registry": "REGISTRE",
+        "badge_explorer_restart": "REDÉMARRE EXPLORER",
+        "badge_win11_protected": "PROTÉGÉ WIN 11",
+        "perf_sysmain_desc": "Réduit le préchargement disque en arrière-plan sur SSD/NVMe.",
+        "perf_wsearch_desc": "Arrête l'indexation en arrière-plan pour réduire l'usage CPU et disque.",
+        "perf_powerplan_desc": "Active le mode Haute performance Windows pour réduire la latence.",
+        "clean_user_temp_desc": "Nettoyage sûr de %LOCALAPPDATA%\\Temp (fichiers > 24 h).",
+        "clean_win_temp_desc": "Nettoyage sûr de Windows\\Temp (fichiers > 24 h).",
+        "clean_dns_desc": "Vide le cache local du résolveur DNS Windows (ipconfig /flushdns).",
+        "clean_shader_desc": "Supprime les caches de shaders DirectX, NVIDIA et AMD obsolètes.",
 
         # Tabs
-        "tab_debloat": "Débloater",
+        "tab_debloat": "Débloat",
         "tab_privacy": "Confidentialité",
         "tab_perf": "Performance",
-        "tab_annoyances": "Agressions Windows",
+        "tab_annoyances": "Confort Windows",
         "tab_dns": "Optimiseur DNS",
         "tab_apps": "Installateur d'apps",
         "tab_startup": "Démarrage",
@@ -2669,19 +2765,151 @@ def set_dark_titlebar(window):
         pass
 
 
-def apply_acrylic_effect(window):
-    """Apply native Windows 11 Acrylic / Mica blur transparency using pywinstyles."""
+class _WIN32_RECT(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
+def _get_toplevel_hwnd(window):
+    """Return the native Win32 top-level HWND for a Tk/CTk window."""
+    if os.name != "nt":
+        return 0
+    try:
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        return hwnd or window.winfo_id()
+    except Exception:
+        return 0
+
+
+def apply_neon_window_chrome(window):
+    """Apply Windows 11 native obsidian titlebar & subtle neon cyan border via DWM (no-op on Win10)."""
     if os.name != "nt":
         return
     try:
-        window.update_idletasks()
-        import pywinstyles
-        try:
-            pywinstyles.apply_style(window, "dark")
-        except Exception:
-            pass
+        hwnd = _get_toplevel_hwnd(window)
+        if not hwnd:
+            return
+        # COLORREF = 0x00BBGGRR: caption #06080F, border #00E5FF, title text #F1F5F9
+        for attr, colorref in ((35, 0x000F0806), (34, 0x00FFE500), (36, 0x00F9F5F1)):
+            val = ctypes.c_int(colorref)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                hwnd, attr, ctypes.byref(val), ctypes.sizeof(val)
+            )
     except Exception:
         pass
+
+
+def install_pure_tcl_configure_filter(window):
+    """Filter root <Configure> events in pure Tcl so position-only window moves
+    incur ZERO Python callbacks and ZERO Tcl->Python event marshalling.
+    """
+    try:
+        cb_name = window.register(window._update_dimensions_event)
+        window.tk.eval("set ::wx_cfg_w -1; set ::wx_cfg_h -1")
+        script = (
+            'if {"%W" eq "." && ("%w" ne $::wx_cfg_w || "%h" ne $::wx_cfg_h)} {'
+            ' set ::wx_cfg_w "%w"; set ::wx_cfg_h "%h"; '
+            f'{cb_name}'
+            ' }'
+        )
+        window.tk.call("bind", str(window), "<Configure>", script)
+        return True
+    except Exception:
+        return False
+
+
+def bind_smooth_drag(targets, window, min_interval_s=0.008):
+    """Bind 125 Hz throttled native SetWindowPos dragging onto one or more handle widgets.
+
+    Avoids both the 1000 Hz mouse-polling flood of Win32's modal move loop and
+    any unsafe Python WNDPROC subclassing under Tkinter/Python 3.14.
+    """
+    SWP_MOVE_ONLY = 0x0001 | 0x0004 | 0x0010  # NOSIZE | NOZORDER | NOACTIVATE
+    state = {
+        "dragging": False,
+        "hwnd": 0,
+        "start_cursor": (0, 0),
+        "start_win": (0, 0),
+        "last_move": 0.0,
+        "pending_pos": None,
+        "throttled_count": 0,
+        "passed_count": 0,
+    }
+
+    def _move_hwnd(hwnd, nx, ny):
+        if os.name == "nt" and hwnd:
+            user32 = ctypes.windll.user32
+            user32.SetWindowPos.argtypes = [
+                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                ctypes.c_int, ctypes.c_int, ctypes.c_uint,
+            ]
+            user32.SetWindowPos.restype = ctypes.c_bool
+            user32.SetWindowPos(hwnd, 0, int(nx), int(ny), 0, 0, SWP_MOVE_ONLY)
+        else:
+            window.geometry(f"+{int(nx)}+{int(ny)}")
+
+    def _on_press(event):
+        hwnd = _get_toplevel_hwnd(window)
+        state["hwnd"] = hwnd
+        state["dragging"] = True
+        state["last_move"] = 0.0
+        state["pending_pos"] = None
+        state["start_cursor"] = (event.x_root, event.y_root)
+        if os.name == "nt" and hwnd:
+            rect = _WIN32_RECT()
+            user32 = ctypes.windll.user32
+            user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(_WIN32_RECT)]
+            user32.GetWindowRect.restype = ctypes.c_bool
+            if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                state["start_win"] = (rect.left, rect.top)
+                return
+        state["start_win"] = (window.winfo_x(), window.winfo_y())
+
+    def _on_motion(event):
+        if not state["dragging"]:
+            return
+        nx = state["start_win"][0] + (event.x_root - state["start_cursor"][0])
+        ny = state["start_win"][1] + (event.y_root - state["start_cursor"][1])
+        now = time.perf_counter()
+        if (now - state["last_move"]) < min_interval_s:
+            state["pending_pos"] = (nx, ny)
+            state["throttled_count"] += 1
+            return
+        state["last_move"] = now
+        state["pending_pos"] = None
+        state["passed_count"] += 1
+        _move_hwnd(state["hwnd"], nx, ny)
+
+    def _on_release(_event):
+        if not state["dragging"]:
+            return
+        state["dragging"] = False
+        pos = state["pending_pos"]
+        state["pending_pos"] = None
+        if pos is not None:
+            _move_hwnd(state["hwnd"], pos[0], pos[1])
+
+    for w in targets:
+        try:
+            w.bind("<ButtonPress-1>", _on_press, add="+")
+            w.bind("<B1-Motion>", _on_motion, add="+")
+            w.bind("<ButtonRelease-1>", _on_release, add="+")
+        except Exception:
+            pass
+
+    window._smooth_drag_state = state
+    return state
+
+
+def apply_acrylic_effect(window):
+    """Apply native obsidian/neon window chrome with zero DWM blur drag penalty."""
+    if os.name != "nt":
+        return
+    apply_neon_window_chrome(window)
 
 # ----------------------------------------------------------- Widgets ----
 
@@ -2692,11 +2920,10 @@ class JunkCleanerWidget(ctk.CTkToplevel):
         self._destroyed = False
         self._scanning = False
         self.title(self.app.t("widget_junk_title"))
-        self.geometry("300x220+80+80")
+        self.geometry("316x236+80+80")
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.configure(fg_color=COL_BG)
-        apply_acrylic_effect(self)
 
         self.junk_bytes = 0
         self.freed_bytes = 0
@@ -2758,63 +2985,78 @@ class JunkCleanerWidget(ctk.CTkToplevel):
             self.scan_btn.configure(state="disabled")
 
     def _build_ui(self):
-        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
-        header.pack(fill="x")
-        header.bind("<ButtonPress-1>", self._start_move)
+        shell = ctk.CTkFrame(
+            self, fg_color=COL_BG, corner_radius=10,
+            border_width=1, border_color=COL_BORDER_NEON,
+        )
+        shell.pack(fill="both", expand=True)
+
+        header = ctk.CTkFrame(
+            shell, fg_color=COL_SIDEBAR, height=36, corner_radius=8,
+            border_width=0,
+        )
+        header.pack(fill="x", padx=2, pady=(2, 0))
 
         title_lbl = ctk.CTkLabel(
-            header, text="🧹 " + self.app.t("widget_junk_title"), text_color=COL_ACCENT,
-            font=(FONT_FAMILY, 13, "bold")
+            header, text="●  " + self.app.t("widget_junk_title"), text_color=COL_ACCENT,
+            font=(FONT_FAMILY, 12, "bold"),
         )
-        title_lbl.pack(side="left", padx=10)
-        title_lbl.bind("<ButtonPress-1>", self._start_move)
+        title_lbl.pack(side="left", padx=(10, 4))
+        bind_smooth_drag((header, title_lbl), self)
 
-        close_btn = CyberButton(header, text="✕", width=24, height=24, fg_color="transparent",
-            hover_color=COL_DANGER, text_color=COL_TEXT_DIM, command=self._on_close
-        , btn_type="primary")
-        close_btn.pack(side="right", padx=4)
+        close_btn = ctk.CTkButton(
+            header, text="✕", width=26, height=24, corner_radius=6,
+            fg_color="transparent", hover_color=COL_DANGER,
+            text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 12, "bold"),
+            command=self._on_close,
+        )
+        close_btn.pack(side="right", padx=6, pady=4)
 
-        body = ctk.CTkFrame(self, fg_color="transparent")
+        body = ctk.CTkFrame(shell, fg_color="transparent", border_width=0)
         body.pack(fill="both", expand=True, padx=14, pady=12)
 
         self.status_lbl = ctk.CTkLabel(
-            body, text=self.app.t("widget_analyzing"), text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 12)
+            body, text=self.app.t("widget_analyzing"), text_color=COL_TEXT_DIM,
+            font=(FONT_FAMILY, 11),
         )
         self.status_lbl.pack(anchor="w")
 
         self.junk_size_lbl = ctk.CTkLabel(
-            body, text="--", text_color=COL_TEXT, font=(FONT_FAMILY, 26, "bold")
+            body, text="--", text_color=COL_ACCENT, font=(FONT_MONO, 26, "bold"),
         )
         self.junk_size_lbl.pack(anchor="w", pady=(2, 8))
 
-        self.progress = ctk.CTkProgressBar(body, progress_color=COL_ACCENT)
+        self.progress = ctk.CTkProgressBar(
+            body, height=6, fg_color=COL_CARD_2, progress_color=COL_ACCENT,
+        )
         self.progress.set(0)
-        self.progress.pack(fill="x", pady=(0, 10))
+        self.progress.pack(fill="x", pady=(0, 8))
 
         self.freed_lbl = ctk.CTkLabel(
-            body, text=self.app.t("widget_freed", size="0 B"), text_color=COL_SUCCESS, font=(FONT_FAMILY, 12)
+            body, text=self.app.t("widget_freed", size="0 B"),
+            text_color=COL_SUCCESS, font=(FONT_FAMILY, 11, "bold"),
         )
         self.freed_lbl.pack(anchor="w")
 
-        btn_row = ctk.CTkFrame(body, fg_color="transparent")
-        btn_row.pack(fill="x", pady=(10, 0))
+        btn_row = ctk.CTkFrame(body, fg_color="transparent", border_width=0)
+        btn_row.pack(fill="x", pady=(12, 0))
 
-        self.scan_btn = CyberButton(btn_row, text="🔍 " + self.app.t("widget_scan"), fg_color="transparent", border_width=1,
-            border_color=COL_ACCENT, text_color=COL_ACCENT, hover_color=COL_CARD,
-            command=self._scan_async
-        , btn_type="primary")
+        self.scan_btn = CyberButton(
+            btn_row, text=self.app.t("widget_scan"), height=32,
+            command=self._scan_async, btn_type="accent_outline",
+        )
         self.scan_btn.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
-        self.clean_btn = CyberButton(btn_row, text="🧹 " + self.app.t("widget_clean"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-            text_color=COL_ON_ACCENT, command=self._clean_async
-        , btn_type="danger")
+        self.clean_btn = CyberButton(
+            btn_row, text=self.app.t("widget_clean"), height=32,
+            command=self._clean_async, btn_type="primary",
+        )
         self.clean_btn.pack(side="left", expand=True, fill="x")
 
     def _start_move(self, event):
         """Initiate native Windows drag for frameless window."""
         try:
-            import ctypes
-            hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
+            hwnd = _get_toplevel_hwnd(self)
             ctypes.windll.user32.ReleaseCapture()
             ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
         except Exception:
@@ -2896,11 +3138,10 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
         self._destroyed = False
         self._refreshing = False
         self.title(self.app.t("widget_dns_title"))
-        self.geometry("300x300+420+80")
+        self.geometry("324x326+420+80")
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.configure(fg_color=COL_BG)
-        apply_acrylic_effect(self)
 
         self.results = {}
         self.row_widgets = {}
@@ -2960,79 +3201,94 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
             self.refresh_btn.configure(state="disabled")
 
     def _build_ui(self):
-        header = ctk.CTkFrame(self, fg_color=COL_CARD, height=32, corner_radius=0, border_width=1, border_color=COL_BORDER)
-        header.pack(fill="x")
-        header.bind("<ButtonPress-1>", self._start_move)
+        shell = ctk.CTkFrame(
+            self, fg_color=COL_BG, corner_radius=10,
+            border_width=1, border_color=COL_BORDER_NEON,
+        )
+        shell.pack(fill="both", expand=True)
+
+        header = ctk.CTkFrame(
+            shell, fg_color=COL_SIDEBAR, height=36, corner_radius=8,
+            border_width=0,
+        )
+        header.pack(fill="x", padx=2, pady=(2, 0))
 
         title_lbl = ctk.CTkLabel(
-            header, text="🌐 " + self.app.t("widget_dns_title"), text_color=COL_ACCENT,
-            font=(FONT_FAMILY, 13, "bold")
+            header, text="●  " + self.app.t("widget_dns_title"), text_color=COL_ACCENT,
+            font=(FONT_FAMILY, 12, "bold"),
         )
-        title_lbl.pack(side="left", padx=10)
-        title_lbl.bind("<ButtonPress-1>", self._start_move)
+        title_lbl.pack(side="left", padx=(10, 4))
+        bind_smooth_drag((header, title_lbl), self)
 
-        close_btn = CyberButton(header, text="✕", width=24, height=24, fg_color="transparent",
-            hover_color=COL_DANGER, text_color=COL_TEXT_DIM, command=self._on_close
-        , btn_type="primary")
-        close_btn.pack(side="right", padx=4)
+        close_btn = ctk.CTkButton(
+            header, text="✕", width=26, height=24, corner_radius=6,
+            fg_color="transparent", hover_color=COL_DANGER,
+            text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 12, "bold"),
+            command=self._on_close,
+        )
+        close_btn.pack(side="right", padx=6, pady=4)
 
-        body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=14, pady=12)
+        body = ctk.CTkFrame(shell, fg_color="transparent", border_width=0)
+        body.pack(fill="both", expand=True, padx=12, pady=10)
 
-        self.list_frame = ctk.CTkFrame(body, fg_color="transparent")
+        self.list_frame = ctk.CTkFrame(body, fg_color="transparent", border_width=0)
         self.list_frame.pack(fill="both", expand=True)
 
         for provider in DNS_SERVERS:
-            row = ctk.CTkFrame(self.list_frame, fg_color=COL_CARD, corner_radius=6)
+            row = ctk.CTkFrame(
+                self.list_frame, fg_color=COL_CARD, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
             row.pack(fill="x", pady=3)
 
             name_lbl = ctk.CTkLabel(
                 row, text=provider["name"].replace(" Public DNS", ""), text_color=COL_TEXT,
-                font=(FONT_FAMILY, 12, "bold"), width=90, anchor="w"
+                font=(FONT_FAMILY, 12, "bold"), width=92, anchor="w",
             )
             name_lbl.pack(side="left", padx=(10, 0), pady=6)
 
             ip_lbl = ctk.CTkLabel(
-                row, text=provider["primary"], text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 11)
+                row, text=provider["primary"], text_color=COL_TEXT_DIM, font=(FONT_MONO, 11),
             )
             ip_lbl.pack(side="left", padx=(4, 0))
 
             latency_lbl = ctk.CTkLabel(
-                row, text="-- ms", text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 12, "bold")
+                row, text="-- ms", text_color=COL_TEXT_DIM, font=(FONT_MONO, 12, "bold"),
             )
             latency_lbl.pack(side="right", padx=10)
 
             self.row_widgets[provider["name"]] = latency_lbl
 
-        btn_row = ctk.CTkFrame(body, fg_color="transparent")
+        btn_row = ctk.CTkFrame(body, fg_color="transparent", border_width=0)
         btn_row.pack(fill="x", pady=(10, 0))
 
-        self.refresh_btn = CyberButton(btn_row, text="🔄 " + self.app.t("widget_retest"), fg_color="transparent", border_width=1,
-            border_color=COL_ACCENT, text_color=COL_ACCENT, hover_color=COL_CARD,
-            command=self._refresh_async
-        , btn_type="primary")
+        self.refresh_btn = CyberButton(
+            btn_row, text=self.app.t("widget_retest"), height=32,
+            command=self._refresh_async, btn_type="accent_outline",
+        )
         self.refresh_btn.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
-        self.apply_btn = CyberButton(btn_row, text="⚡ " + self.app.t("widget_apply"), fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-            text_color=COL_ON_ACCENT, command=self._apply_best_async
-        , btn_type="primary")
+        self.apply_btn = CyberButton(
+            btn_row, text=self.app.t("widget_apply"), height=32,
+            command=self._apply_best_async, btn_type="primary",
+        )
         self.apply_btn.pack(side="left", expand=True, fill="x")
 
-        self.reset_btn = CyberButton(body, text="↩ " + self.app.t("widget_reset"), fg_color="transparent",
-            text_color=COL_TEXT_DIM, hover_color=COL_CARD, command=self._reset_async
-        , btn_type="danger")
+        self.reset_btn = CyberButton(
+            body, text=self.app.t("widget_reset"), height=28,
+            command=self._reset_async, btn_type="danger",
+        )
         self.reset_btn.pack(fill="x", pady=(8, 0))
 
         self.status_lbl = ctk.CTkLabel(
-            body, text="", text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 10)
+            body, text="", text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 10),
         )
         self.status_lbl.pack(anchor="w", pady=(6, 0))
 
     def _start_move(self, event):
         """Initiate native Windows drag for frameless window."""
         try:
-            import ctypes
-            hwnd = ctypes.windll.user32.GetParent(event.widget.winfo_id()) or event.widget.winfo_toplevel().winfo_id()
+            hwnd = _get_toplevel_hwnd(self)
             ctypes.windll.user32.ReleaseCapture()
             ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
         except Exception:
@@ -3203,25 +3459,9 @@ class WinExhaleApp(ctk.CTk):
         super().__init__(fg_color=COL_BG)
 
         # ── Drag-performance fix ────────────────────────────────────────────────
-        # On Windows, dragging a window fires <Configure> for every pixel, and
-        # child <Configure> events also bubble up to root via Tk's '.' bindtag.
-        # Filter immediately on event.widget is self and compare event dimensions
-        # directly (zero Tcl roundtrips during position-only drag moves).
-        _last_wh = [None]
-
-        def _configure_filter(event=None):
-            if event is not None and event.widget is not self:
-                return
-            if event is not None and getattr(event, "width", 0) > 0 and getattr(event, "height", 0) > 0:
-                wh = (event.width, event.height)
-            else:
-                wh = (self.winfo_width(), self.winfo_height())
-            if _last_wh[0] != wh:
-                _last_wh[0] = wh
-                self._update_dimensions_event(event)
-
-        self.unbind('<Configure>')
-        self.bind('<Configure>', _configure_filter)
+        # Filter root <Configure> in pure Tcl so position-only window moves invoke
+        # ZERO Python callbacks and ZERO Tcl->Python event marshalling.
+        install_pure_tcl_configure_filter(self)
         # ───────────────────────────────────────────────────────────────────────
 
         self.title(f"{APP_NAME} {APP_VERSION}")
@@ -3257,16 +3497,37 @@ class WinExhaleApp(ctk.CTk):
         self._pending_startup_refresh = False
         self._startup_loaded = False
         self._busy_widgets = []
+        self._page_busy_widgets = []
+        self._startup_switches = []
         self._log_queue = queue.Queue()
+        self.sidebar = None
         self.header = None
         self.tab_area = None
+        self._page_host = None
+        self._nav_items = {}
+        self._console_collapsed = False
         self.junk_widget_window = None
         self.dns_widget_window = None
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(0, weight=0)  # header
-        self.grid_rowconfigure(1, weight=1)  # tabs
-        self.grid_rowconfigure(2, weight=0)  # console
+        # Persistent per-page state so destroying inactive pages keeps user choices
+        self._state_debloat = {}
+        self._state_privacy = {}
+        self._state_perf = {}
+        self._state_annoyances = {}
+        self._state_apps = {}
+        self._state_clean = {"user_temp": True, "win_temp": True, "dns": True, "shader": True}
+        self._state_dns_key = DNS_SERVERS[0]["key"]
+        self._dns_results_cache = {}
+        self._dns_fastest_key = None
+        self._current_adapter = None
+        self._last_freed_text = "—"
+        self._startup_items_cache = None
+
+        self.grid_columnconfigure(0, weight=0, minsize=204)  # Neon sidebar
+        self.grid_columnconfigure(1, weight=1)               # Main content column
+        self.grid_rowconfigure(0, weight=0)                  # Top command bar
+        self.grid_rowconfigure(1, weight=1)                  # Active page workspace
+        self.grid_rowconfigure(2, weight=0)                  # Live console
 
         self._build_console()
         self.after(100, self._poll_log_queue)
@@ -3427,10 +3688,23 @@ class WinExhaleApp(ctk.CTk):
 
     def _set_busy_ui(self, disabled):
         state = "disabled" if disabled else "normal"
-        widgets = list(self._busy_widgets) + list(getattr(self, "_startup_switches", []))
+        widgets = (
+            list(self._busy_widgets)
+            + list(getattr(self, "_page_busy_widgets", []))
+            + list(getattr(self, "_startup_switches", []))
+        )
         for widget in widgets:
             try:
                 widget.configure(state=state)
+            except Exception:
+                pass
+        lbl = getattr(self, "_status_lbl", None)
+        if lbl is not None:
+            try:
+                if disabled:
+                    lbl.configure(text="● " + self.t("status_busy"), text_color=COL_WARN)
+                else:
+                    lbl.configure(text="● " + self.t("status_ready"), text_color=COL_SUCCESS)
             except Exception:
                 pass
 
@@ -3473,19 +3747,22 @@ class WinExhaleApp(ctk.CTk):
 
         dlg.protocol("WM_DELETE_WINDOW", _cancel)
 
-        card = ctk.CTkFrame(dlg, fg_color=COL_CARD, corner_radius=10, border_width=1, border_color=COL_BORDER)
+        card = ctk.CTkFrame(
+            dlg, fg_color=COL_CARD, corner_radius=12,
+            border_width=1, border_color=COL_BORDER_NEON,
+        )
         card.pack(fill="both", expand=True, padx=16, pady=16)
 
         ctk.CTkLabel(
             card, text=title, font=(FONT_FAMILY, 15, "bold"), text_color=COL_TEXT, anchor="w"
-        ).pack(anchor="w", padx=16, pady=(14, 6))
+        ).pack(anchor="w", padx=18, pady=(16, 6))
         ctk.CTkLabel(
             card, text=message, font=(FONT_FAMILY, 12), text_color=COL_TEXT_DIM,
             wraplength=400, justify="left", anchor="w"
-        ).pack(anchor="w", padx=16, pady=(0, 16))
+        ).pack(anchor="w", padx=18, pady=(0, 16))
 
-        btn_bar = ctk.CTkFrame(card, fg_color="transparent")
-        btn_bar.pack(fill="x", padx=16, pady=(0, 14))
+        btn_bar = ctk.CTkFrame(card, fg_color="transparent", border_width=0)
+        btn_bar.pack(fill="x", padx=18, pady=(0, 16))
         CyberButton(
             btn_bar, text=self.t("btn_confirm"), width=130, height=34,
             command=_accept, btn_type="danger"
@@ -3548,19 +3825,25 @@ class WinExhaleApp(ctk.CTk):
         self._lang_cancelled = False
         dlg.protocol("WM_DELETE_WINDOW", self._cancel_language)
 
-        ctk.CTkLabel(dlg, text="Choose your language", font=(FONT_FAMILY, 19, "bold"),
-                     text_color=COL_TEXT).pack(pady=(36, 2))
-        ctk.CTkLabel(dlg, text="Choisissez votre langue", font=(FONT_FAMILY, 13),
+        shell = ctk.CTkFrame(
+            dlg, fg_color=COL_CARD, corner_radius=12,
+            border_width=1, border_color=COL_BORDER_NEON,
+        )
+        shell.pack(fill="both", expand=True, padx=18, pady=18)
+
+        ctk.CTkLabel(shell, text=APP_NAME, font=(FONT_FAMILY, 13, "bold"),
+                     text_color=COL_ACCENT).pack(pady=(22, 4))
+        ctk.CTkLabel(shell, text="Choose your language", font=(FONT_FAMILY, 19, "bold"),
+                     text_color=COL_TEXT).pack(pady=(0, 2))
+        ctk.CTkLabel(shell, text="Choisissez votre langue", font=(FONT_FAMILY, 13),
                      text_color=COL_TEXT_DIM).pack(pady=(0, 20))
-        CyberButton(dlg, text="English", width=280, height=44, corner_radius=10,
-                       font=(FONT_FAMILY, 15, "bold"), fg_color=COL_ACCENT,
-                       hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-                       command=lambda: self._pick_language("en"), btn_type="nav").pack(pady=6)
-        CyberButton(dlg, text="Français", width=280, height=44, corner_radius=10,
-                       font=(FONT_FAMILY, 15, "bold"), fg_color=COL_CARD_2,
-                       hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                       command=lambda: self._pick_language("fr"), btn_type="nav").pack(pady=6)
-        ctk.CTkLabel(dlg, text="You can change this later from the header — Modifiable plus tard.",
+        CyberButton(shell, text="English", width=280, height=44,
+                    font=(FONT_FAMILY, 15, "bold"),
+                    command=lambda: self._pick_language("en"), btn_type="primary").pack(pady=6)
+        CyberButton(shell, text="Français", width=280, height=44,
+                    font=(FONT_FAMILY, 15, "bold"),
+                    command=lambda: self._pick_language("fr"), btn_type="accent_outline").pack(pady=6)
+        ctk.CTkLabel(shell, text="You can change this later from the sidebar — Modifiable plus tard.",
                      font=(FONT_FAMILY, 10), text_color=COL_TEXT_DIM).pack(pady=(16, 0))
 
         w, h = 470, 360
@@ -3619,20 +3902,46 @@ class WinExhaleApp(ctk.CTk):
 
     # ---------------------------------------------------------- layout ----
 
+    _NAV_GROUPS = (
+        ("nav_group_system", (
+            ("tab_debloat", "🧹", "debloat_desc"),
+            ("tab_privacy", "🛡", "privacy_desc"),
+            ("tab_perf", "⚡", "perf_desc"),
+            ("tab_annoyances", "✦", "annoyances_desc"),
+        )),
+        ("nav_group_network", (
+            ("tab_dns", "🌐", "dns_desc"),
+            ("tab_apps", "📦", "apps_desc"),
+        )),
+        ("nav_group_maintenance", (
+            ("tab_startup", "🚀", "startup_desc"),
+            ("tab_clean", "✨", "clean_desc"),
+        )),
+    )
+
     def rebuild_ui(self):
         active_tab_key = getattr(self, "_active_tab_key", "tab_debloat")
+        if self.sidebar:
+            self.sidebar.destroy()
         if self.header:
             self.header.destroy()
         if self.tab_area:
             self.tab_area.destroy()
         self._busy_widgets = []
+        self._page_busy_widgets = []
         self._startup_switches = []
+        self._nav_items = {}
+        self._build_sidebar()
         self._build_header()
         self._build_tabs(initial_tab_key=active_tab_key)
-        self.console_label.configure(text=self.t("console_title"))
+        self.console_label.configure(text="●  " + self.t("console_title"))
         self.console_clear_btn.configure(text=self.t("btn_clear"))
+        if getattr(self, "console_toggle_btn", None) is not None:
+            self.console_toggle_btn.configure(
+                text=self.t("console_expand" if self._console_collapsed else "console_collapse")
+            )
 
-    def _load_logo(self):
+    def _load_logo(self, size=(34, 34)):
         if Image is None:
             return None
         path = find_resource("app_logo.png")
@@ -3640,75 +3949,166 @@ class WinExhaleApp(ctk.CTk):
             return None
         try:
             return ctk.CTkImage(light_image=Image.open(path), dark_image=Image.open(path),
-                                size=(46, 46))
+                                size=size)
         except Exception:
             return None
 
-    def _build_header(self):
-        self.header = ctk.CTkFrame(self, fg_color="transparent")
-        self.header.grid(row=0, column=0, sticky="ew", padx=16, pady=(10, 2))
+    def _build_sidebar(self):
+        self.sidebar = ctk.CTkFrame(
+            self, width=204, fg_color=COL_SIDEBAR, corner_radius=0,
+            border_width=1, border_color=COL_BORDER,
+        )
+        self.sidebar.grid(row=0, column=0, rowspan=3, sticky="nsew")
+        self.sidebar.grid_propagate(False)
 
-        logo = self._load_logo()
+        # Brand block (also acts as a silky 125 Hz drag handle)
+        brand = ctk.CTkFrame(self.sidebar, fg_color="transparent", border_width=0)
+        brand.pack(fill="x", padx=12, pady=(14, 6))
+        brand.grid_columnconfigure(1, weight=1)
+        logo = self._load_logo(size=(34, 34))
+        brand_drag_handles = [brand]
         if logo:
             self._logo_img = logo
-            ctk.CTkLabel(self.header, image=logo, text="").pack(side="left", padx=(6, 14))
+            logo_lbl = ctk.CTkLabel(brand, image=logo, text="")
+            logo_lbl.grid(row=0, column=0, rowspan=2, padx=(0, 9))
+            brand_drag_handles.append(logo_lbl)
+        name_lbl = ctk.CTkLabel(
+            brand, text=APP_NAME, font=(FONT_FAMILY, 17, "bold"),
+            text_color=COL_TEXT, anchor="w",
+        )
+        name_lbl.grid(row=0, column=1, sticky="w")
+        ver_lbl = ctk.CTkLabel(
+            brand, text=f"v{APP_VERSION}  •  {self.t('badge_admin')}",
+            font=(FONT_MONO, 10, "bold"), text_color=COL_ACCENT, anchor="w",
+        )
+        ver_lbl.grid(row=1, column=1, sticky="w")
+        brand_drag_handles += [name_lbl, ver_lbl]
+        bind_smooth_drag(brand_drag_handles, self)
 
-        titles = ctk.CTkFrame(self.header, fg_color="transparent")
-        titles.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(titles, text=APP_NAME, font=(FONT_FAMILY, 24, "bold"),
-                     text_color=COL_TEXT, anchor="w").pack(anchor="w")
-        ctk.CTkLabel(titles, text=self.t("subtitle"), font=(FONT_FAMILY, 12),
-                     text_color=COL_TEXT_DIM, anchor="w").pack(anchor="w")
+        # Navigation groups directly on sidebar (minimal HWND footprint)
+        for g_idx, (group_key, entries) in enumerate(self._NAV_GROUPS):
+            ctk.CTkLabel(
+                self.sidebar, text=self.t(group_key),
+                font=(FONT_FAMILY, 10, "bold"), text_color=COL_TEXT_DIM, anchor="w",
+            ).pack(anchor="w", padx=16, pady=(10 if g_idx > 0 else 4, 3))
 
-        right = ctk.CTkFrame(self.header, fg_color="transparent")
-        right.pack(side="right", padx=(10, 6))
-        ctk.CTkLabel(right, text=self.t("lang_label"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM).pack(anchor="e")
+            for tab_key, icon, _desc_key in entries:
+                btn = ctk.CTkButton(
+                    self.sidebar, text=f"  {icon}  {self.t(tab_key)}", anchor="w",
+                    height=31, corner_radius=8, border_width=0,
+                    border_color=COL_ACCENT,
+                    fg_color="transparent", hover_color=COL_CARD_HOVER,
+                    text_color=COL_TEXT_DIM, font=(FONT_FAMILY, 12, "bold"),
+                    command=lambda tk_key=tab_key: self._select_tab(self.t(tk_key)),
+                )
+                btn.pack(fill="x", padx=10, pady=1)
+                self._nav_items[tab_key] = (btn, icon)
+
+        # Bottom dock: quick widgets + language switcher
+        dock = ctk.CTkFrame(self.sidebar, fg_color="transparent", border_width=0)
+        dock.pack(side="bottom", fill="x", padx=10, pady=(4, 12))
+        dock.grid_columnconfigure(0, weight=1, uniform="dw")
+        dock.grid_columnconfigure(1, weight=1, uniform="dw")
+
+        ctk.CTkLabel(
+            dock, text=self.t("nav_group_widgets"),
+            font=(FONT_FAMILY, 10, "bold"), text_color=COL_TEXT_DIM, anchor="w",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=4, pady=(0, 4))
+
+        CyberButton(
+            dock, text="↗ " + self.t("btn_widget_junk_short"), height=28,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self.open_junk_widget, btn_type="accent_outline",
+        ).grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=(0, 8))
+        CyberButton(
+            dock, text="↗ " + self.t("btn_widget_dns_short"), height=28,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self.open_dns_widget, btn_type="accent_outline",
+        ).grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=(0, 8))
+
         self.lang_menu = ctk.CTkOptionMenu(
-            right, values=["English", "Français"], width=140, height=30,
-            fg_color=COL_CARD_2, button_color=COL_ACCENT_DARK,
-            button_hover_color=COL_ACCENT_HOVER, text_color=COL_TEXT,
-            command=self._on_lang_change)
+            dock, values=["English", "Français"], height=28,
+            fg_color=COL_CARD_2, button_color=COL_CARD_HOVER,
+            button_hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._on_lang_change,
+        )
         self.lang_menu.set("English" if self.lang == "en" else "Français")
-        self.lang_menu.pack(anchor="e", pady=(0, 8))
-        self.rp_btn = CyberButton(right, text=self.t("btn_restore_point"), width=280, height=38, corner_radius=8,
-            font=(FONT_FAMILY, 12, "bold"), fg_color=COL_ACCENT,
-            hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-            command=self.on_restore_point, btn_type="danger")
-        self.rp_btn.pack(anchor="e")
-        self._busy_widgets += [self.rp_btn, self.lang_menu]
+        self.lang_menu.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self._busy_widgets.append(self.lang_menu)
+
+    def _update_nav_highlight(self, active_tab_key):
+        for tab_key, (btn, icon) in self._nav_items.items():
+            if tab_key == active_tab_key:
+                btn.configure(
+                    text=f"▌ {icon}  {self.t(tab_key)}",
+                    fg_color=COL_ACCENT_SOFT,
+                    border_width=1,
+                    border_color=COL_ACCENT_DARK,
+                    text_color=COL_ACCENT,
+                )
+            else:
+                btn.configure(
+                    text=f"  {icon}  {self.t(tab_key)}",
+                    fg_color="transparent",
+                    border_width=0,
+                    text_color=COL_TEXT_DIM,
+                )
+
+    def _build_header(self):
+        self.header = ctk.CTkFrame(
+            self, fg_color=COL_CARD, corner_radius=10,
+            border_width=1, border_color=COL_BORDER,
+        )
+        self.header.grid(row=0, column=1, sticky="ew", padx=(12, 14), pady=(10, 4))
+        self.header.grid_columnconfigure(0, weight=1)
+
+        self._page_title_lbl = ctk.CTkLabel(
+            self.header, text="", font=(FONT_FAMILY, 17, "bold"),
+            text_color=COL_TEXT, anchor="w",
+        )
+        self._page_title_lbl.grid(row=0, column=0, sticky="w", padx=(14, 8), pady=(8, 2))
+
+        self._status_lbl = ctk.CTkLabel(
+            self.header,
+            text="● " + self.t("status_busy" if self.busy else "status_ready"),
+            font=(FONT_MONO, 10, "bold"),
+            text_color=COL_WARN if self.busy else COL_SUCCESS,
+            fg_color=COL_BG, corner_radius=12, padx=10, pady=3,
+        )
+        self._status_lbl.grid(row=0, column=1, padx=(4, 8), pady=(8, 2))
+
+        self.rp_btn = CyberButton(
+            self.header, text="🛡  " + self.t("btn_restore_point"), height=30,
+            command=self.on_restore_point, btn_type="purple",
+        )
+        self.rp_btn.grid(row=0, column=2, padx=(0, 12), pady=(8, 2))
+        self._busy_widgets.append(self.rp_btn)
+
+        self._page_desc_lbl = ctk.CTkLabel(
+            self.header, text="", font=(FONT_FAMILY, 11),
+            text_color=COL_TEXT_DIM, anchor="w", wraplength=600, justify="left",
+        )
+        self._page_desc_lbl.grid(row=1, column=0, columnspan=3, sticky="w", padx=(14, 14), pady=(0, 8))
+
+        # Allow grabbing the top command bar to drag the window smoothly at 125 Hz
+        bind_smooth_drag((self.header, self._page_title_lbl, self._page_desc_lbl), self)
 
     def _build_tabs(self, initial_tab_key="tab_debloat"):
-        self.tab_area = ctk.CTkFrame(self, fg_color="transparent")
-        self.tab_area.grid(row=1, column=0, sticky="nsew", padx=16, pady=(4, 2))
-        self.tab_area.grid_rowconfigure(0, weight=1)
-        self.tab_area.grid_columnconfigure(0, weight=1)
-
-        self.tabview = ctk.CTkTabview(
-            self.tab_area, fg_color=COL_CARD, corner_radius=12,
+        self.tab_area = ctk.CTkFrame(
+            self, fg_color=COL_CARD, corner_radius=10,
             border_width=1, border_color=COL_BORDER,
-            segmented_button_selected_color=COL_CARD_2,
-            segmented_button_selected_hover_color=COL_ACCENT_HOVER,
-            segmented_button_unselected_color=COL_CARD,
-            text_color=COL_TEXT,
-            command=self._on_tab_changed)
-        self.tabview.grid(row=0, column=0, sticky="nsew")
-
-        tab_keys = (
-            "tab_debloat",
-            "tab_privacy",
-            "tab_perf",
-            "tab_annoyances",
-            "tab_dns",
-            "tab_apps",
-            "tab_startup",
-            "tab_clean",
         )
+        self.tab_area.grid(row=1, column=1, sticky="nsew", padx=(12, 14), pady=4)
+        self._page_host = self.tab_area
+
         self._tab_name_to_key = {}
-        for tab_key in tab_keys:
-            tab_name = self.t(tab_key)
-            self._tab_name_to_key[tab_name] = tab_key
-            self.tabview.add(tab_name)
+        self._tab_desc_keys = {}
+        for _g, entries in self._NAV_GROUPS:
+            for tab_key, _icon, desc_key in entries:
+                tab_name = self.t(tab_key)
+                self._tab_name_to_key[tab_name] = tab_key
+                self._tab_desc_keys[tab_key] = desc_key
 
         self._built_tabs = set()
         self._tab_builders = {
@@ -3722,37 +4122,60 @@ class WinExhaleApp(ctk.CTk):
             self.t("tab_clean"): self._build_clean_tab,
         }
 
-        def _ensure_tab_built(tab_name):
-            if tab_name not in self._built_tabs:
-                self._built_tabs.add(tab_name)
-                builder = self._tab_builders.get(tab_name)
-                if builder:
-                    builder(self.tabview.tab(tab_name))
+        # Lightweight tabview compatibility adapter for sidebar navigation & tests
+        app_ref = self
 
-        # Lazily build only the active tab at startup to keep widget count and <Configure> overhead low
-        if initial_tab_key not in tab_keys:
+        class _NavTabAdapter:
+            def __init__(self):
+                self._current_name = ""
+
+            def get(self):
+                return self._current_name
+
+            def set(self, name):
+                app_ref._select_tab(name)
+
+            def _segmented_button_callback(self, selected_name):
+                app_ref._select_tab(selected_name)
+
+        self.tabview = _NavTabAdapter()
+
+        if initial_tab_key not in self._tab_desc_keys:
             initial_tab_key = "tab_debloat"
-        self._active_tab_key = initial_tab_key
-        initial_name = self.t(initial_tab_key)
-        _ensure_tab_built(initial_name)
-        if self.tabview.get() != initial_name:
-            self.tabview.set(initial_name)
+        self._select_tab(self.t(initial_tab_key), force=True)
 
-        # Lazy build on first visit + grid_remove() to preserve layout cache on subsequent switches
-        def _fast_segmented_callback(selected_name):
-            _ensure_tab_built(selected_name)
-            self._active_tab_key = self._tab_name_to_key.get(selected_name, "tab_debloat")
-            if self.tabview._current_name in self.tabview._tab_dict:
-                self.tabview._tab_dict[self.tabview._current_name].grid_remove()
-            self.tabview._current_name = selected_name
-            self.tabview._set_grid_current_tab()
-            if self.tabview._command is not None:
-                self.tabview._command()
+    def _select_tab(self, selected_name, force=False):
+        if selected_name not in self._tab_builders:
+            return
+        if not force and self.tabview._current_name == selected_name:
+            return
 
-        self.tabview._segmented_button_callback = _fast_segmented_callback
-        self.tabview._segmented_button.configure(command=_fast_segmented_callback)
-        if initial_tab_key == "tab_startup":
-            self.after(200, self.on_startup_refresh)
+        tab_key = self._tab_name_to_key.get(selected_name, "tab_debloat")
+        self._active_tab_key = tab_key
+        self.tabview._current_name = selected_name
+        self._built_tabs.add(selected_name)
+
+        # Destroy previous page's widgets so Win32 child HWND count stays minimal (~100-170)
+        for child in self._page_host.winfo_children():
+            child.destroy()
+        self._page_busy_widgets = []
+        self._startup_switches = []
+
+        self._update_nav_highlight(tab_key)
+        if getattr(self, "_page_title_lbl", None) is not None:
+            self._page_title_lbl.configure(text=selected_name)
+        if getattr(self, "_page_desc_lbl", None) is not None:
+            desc_key = self._tab_desc_keys.get(tab_key, "")
+            self._page_desc_lbl.configure(text=self.t(desc_key) if desc_key else "")
+
+        builder = self._tab_builders.get(selected_name)
+        if builder:
+            builder(self._page_host)
+
+        if self.busy:
+            self._set_busy_ui(True)
+
+        self._on_tab_changed()
 
     def _on_tab_changed(self):
         try:
@@ -3760,25 +4183,52 @@ class WinExhaleApp(ctk.CTk):
         except Exception:
             return
         if current == self.t("tab_startup") and not self._startup_loaded:
-            self.on_startup_refresh()
+            self.after(50, self.on_startup_refresh)
+
+    def _toggle_console(self):
+        self._console_collapsed = not self._console_collapsed
+        if self._console_collapsed:
+            self.console.pack_forget()
+            self.console_toggle_btn.configure(text=self.t("console_expand"))
+        else:
+            self.console.pack(fill="both", expand=True, padx=10, pady=(2, 8))
+            self.console_toggle_btn.configure(text=self.t("console_collapse"))
 
     def _build_console(self):
-        frame = ctk.CTkFrame(self, fg_color=COL_CARD, corner_radius=12, border_width=1, border_color=COL_BORDER)
-        frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(4, 10))
+        frame = ctk.CTkFrame(
+            self, fg_color=COL_CARD, corner_radius=10,
+            border_width=1, border_color=COL_BORDER,
+        )
+        frame.grid(row=2, column=1, sticky="ew", padx=(12, 14), pady=(4, 10))
 
-        self.console_label = ctk.CTkLabel(frame, text="", font=(FONT_FAMILY, 12, "bold"),
-                                          text_color=COL_TEXT_DIM)
-        self.console_label.pack(side="left", padx=14, pady=(6, 0))
-        self.console_clear_btn = CyberButton(frame, text="", width=80, height=26, corner_radius=6, fg_color=COL_CARD_2,
-            hover_color=COL_ACCENT_DARK, text_color=COL_TEXT, command=self._clear_console, btn_type="primary")
-        self.console_clear_btn.pack(side="right", padx=10, pady=(4, 0))
+        hdr = ctk.CTkFrame(frame, fg_color="transparent", border_width=0)
+        hdr.pack(fill="x", padx=10, pady=(6, 4))
 
-        self.console = ctk.CTkTextbox(frame, height=120, font=(FONT_MONO, 11),
-                                      fg_color=COL_CONSOLE_BG, text_color=COL_TEXT,
-                                      wrap="word", border_width=1, border_color=COL_BORDER)
-        self.console.pack(fill="both", expand=True, padx=10, pady=(4, 8))
-        for tag, color in (("info", COL_TEXT), ("dim", COL_TEXT_DIM), ("success", COL_SUCCESS),
-                           ("warn", COL_WARN), ("error", COL_ERROR), ("raw", "#6B7F9E")):
+        self.console_label = ctk.CTkLabel(
+            hdr, text="", font=(FONT_FAMILY, 12, "bold"), text_color=COL_ACCENT,
+        )
+        self.console_label.pack(side="left", padx=(2, 0))
+
+        self.console_clear_btn = CyberButton(
+            hdr, text="", width=70, height=24, font=(FONT_FAMILY, 11, "bold"),
+            command=self._clear_console, btn_type="secondary",
+        )
+        self.console_clear_btn.pack(side="right")
+
+        self.console_toggle_btn = CyberButton(
+            hdr, text="", width=70, height=24, font=(FONT_FAMILY, 11),
+            command=self._toggle_console, btn_type="secondary",
+        )
+        self.console_toggle_btn.pack(side="right", padx=(0, 6))
+
+        self.console = ctk.CTkTextbox(
+            frame, height=120, font=(FONT_MONO, 11),
+            fg_color=COL_CONSOLE_BG, text_color=COL_TEXT,
+            wrap="word", border_width=1, border_color=COL_BORDER,
+        )
+        self.console.pack(fill="both", expand=True, padx=10, pady=(2, 8))
+        for tag, color in (("info", COL_TEXT), ("dim", "#64748B"), ("success", COL_SUCCESS),
+                           ("warn", COL_WARN), ("error", COL_ERROR), ("raw", "#38BDF8")):
             try:
                 self.console.tag_config(tag, foreground=color)
             except Exception:
@@ -3787,45 +4237,81 @@ class WinExhaleApp(ctk.CTk):
 
     # ------------------------------------------------------ tab: debloat ---
 
+    def _update_debloat_counter(self):
+        lbl = getattr(self, "_debloat_count_lbl", None)
+        if lbl is None:
+            return
+        try:
+            if not lbl.winfo_exists():
+                return
+            n = sum(1 for _app, v in self._debloat_vars if v.get())
+            lbl.configure(
+                text=self.t("selected_count", n=n, total=len(self._debloat_vars)),
+                text_color=COL_ACCENT if n > 0 else COL_TEXT_DIM,
+            )
+        except Exception:
+            pass
+
     def _build_debloat_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("debloat_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=4)
-        CyberButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
-                      fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._select_all_debloat, btn_type="nav").pack(side="left")
-        CyberButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
-                      fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._deselect_all_debloat, btn_type="nav").pack(side="left", padx=8)
-        btn = CyberButton(bar, text=self.t("btn_apply_debloat"), width=240, height=34,
-                            corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                            fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_debloat, btn_type="primary")
+        CyberButton(
+            bar, text=self.t("btn_select_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._select_all_debloat, btn_type="secondary",
+        ).pack(side="left")
+        CyberButton(
+            bar, text=self.t("btn_deselect_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._deselect_all_debloat, btn_type="secondary",
+        ).pack(side="left", padx=6)
+
+        self._debloat_count_lbl = ctk.CTkLabel(
+            bar, text="", font=(FONT_MONO, 11, "bold"), text_color=COL_TEXT_DIM,
+        )
+        self._debloat_count_lbl.pack(side="left", padx=8)
+
+        btn = CyberButton(
+            bar, text=self.t("btn_apply_debloat"), width=10, height=32,
+            command=self.on_debloat, btn_type="primary",
+        )
         btn.pack(side="right")
-        self._busy_widgets.append(btn)
+        self._page_busy_widgets.append(btn)
 
-        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
+        scroll.grid_columnconfigure(0, weight=1, uniform="deb")
+        scroll.grid_columnconfigure(1, weight=1, uniform="deb")
 
         self._debloat_vars = []
-        for app in BLOAT_APPS:
-            var = ctk.BooleanVar(value=False)
-            ctk.CTkCheckBox(scroll, text=app[self.lang], variable=var,
-                            font=(FONT_FAMILY, 12), fg_color=COL_ACCENT,
-                            hover_color=COL_ACCENT_HOVER, checkmark_color=COL_ON_ACCENT,
-                            border_color=COL_TEXT_DIM).pack(anchor="w", padx=10, pady=3, fill="x")
+        for idx, app in enumerate(BLOAT_APPS):
+            var = ctk.BooleanVar(value=bool(self._state_debloat.get(app["pattern"], False)))
+
+            def _on_toggle(p=app["pattern"], v=var):
+                self._state_debloat[p] = bool(v.get())
+                self._update_debloat_counter()
+
+            ctk.CTkCheckBox(
+                scroll, text=app[self.lang], variable=var, command=_on_toggle,
+                font=(FONT_FAMILY, 12), fg_color=COL_ACCENT,
+                hover_color=COL_ACCENT_HOVER, checkmark_color=COL_ON_ACCENT,
+                border_color="#2B3F66", text_color=COL_TEXT,
+            ).grid(row=idx // 2, column=idx % 2, sticky="w", padx=12, pady=6)
             self._debloat_vars.append((app, var))
+        self._update_debloat_counter()
 
     def _select_all_debloat(self):
-        for _app, var in self._debloat_vars:
+        for app, var in self._debloat_vars:
             var.set(True)
+            self._state_debloat[app["pattern"]] = True
+        self._update_debloat_counter()
 
     def _deselect_all_debloat(self):
-        for _app, var in self._debloat_vars:
+        for app, var in self._debloat_vars:
             var.set(False)
+            self._state_debloat[app["pattern"]] = False
+        self._update_debloat_counter()
 
     def on_debloat(self):
         selected = [(app, var) for app, var in self._debloat_vars if var.get()]
@@ -3861,44 +4347,107 @@ class WinExhaleApp(ctk.CTk):
 
     # ------------------------------------------------------ tab: privacy ---
 
+    def _update_privacy_counter(self):
+        lbl = getattr(self, "_privacy_count_lbl", None)
+        if lbl is None:
+            return
+        try:
+            if not lbl.winfo_exists():
+                return
+            n = sum(1 for _it, v in self._privacy_vars if v.get())
+            lbl.configure(
+                text=f"{n}/{len(self._privacy_vars)}",
+                text_color=COL_ACCENT if n > 0 else COL_TEXT_DIM,
+            )
+        except Exception:
+            pass
+
+    def _select_all_privacy(self):
+        for item, var in self._privacy_vars:
+            var.set(True)
+            self._state_privacy[item["key"]] = True
+        self._update_privacy_counter()
+
+    def _deselect_all_privacy(self):
+        for item, var in self._privacy_vars:
+            var.set(False)
+            self._state_privacy[item["key"]] = False
+        self._update_privacy_counter()
+
     def _build_privacy_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("privacy_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=4)
-        btn = CyberButton(bar, text=self.t("btn_apply_privacy"), width=220, height=34,
-                            corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                            fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_privacy, btn_type="primary")
+        CyberButton(
+            bar, text=self.t("btn_select_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._select_all_privacy, btn_type="secondary",
+        ).pack(side="left")
+        CyberButton(
+            bar, text=self.t("btn_deselect_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._deselect_all_privacy, btn_type="secondary",
+        ).pack(side="left", padx=6)
+
+        self._privacy_count_lbl = ctk.CTkLabel(
+            bar, text="", font=(FONT_MONO, 10, "bold"), text_color=COL_TEXT_DIM,
+        )
+        self._privacy_count_lbl.pack(side="left", padx=6)
+
+        btn = CyberButton(
+            bar, text=self.t("btn_apply_privacy"), width=10, height=30,
+            command=self.on_privacy, btn_type="primary",
+        )
         btn.pack(side="right")
-        btn_restore = CyberButton(bar, text=self.t("btn_restore_privacy"), width=180, height=34,
-                                    corner_radius=8, fg_color=COL_CARD_2,
-                                    hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                    command=self.on_privacy_restore, btn_type="danger")
-        btn_restore.pack(side="right", padx=8)
-        self._busy_widgets += [btn, btn_restore]
+        btn_restore = CyberButton(
+            bar, text=self.t("btn_restore_privacy"), width=10, height=30,
+            command=self.on_privacy_restore, btn_type="danger",
+        )
+        btn_restore.pack(side="right", padx=(0, 6))
+        self._page_busy_widgets += [btn, btn_restore]
 
-        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
 
         self._privacy_vars = []
         for item in PRIVACY_ITEMS:
-            row = ctk.CTkFrame(scroll, fg_color="transparent")
-            row.pack(fill="x", padx=10, pady=7)
-            texts = ctk.CTkFrame(row, fg_color="transparent")
-            texts.pack(side="left", fill="x", expand=True)
-            ctk.CTkLabel(texts, text=item["title"][self.lang],
-                         font=(FONT_FAMILY, 12, "bold"), text_color=COL_TEXT,
-                         anchor="w").pack(anchor="w")
-            ctk.CTkLabel(texts, text=item["desc"][self.lang], font=(FONT_FAMILY, 11),
-                         text_color=COL_TEXT_DIM, anchor="w", wraplength=680,
-                         justify="left").pack(anchor="w")
-            var = ctk.BooleanVar(value=False)
-            ctk.CTkSwitch(row, text="", variable=var, width=56,
-                          progress_color=COL_ACCENT).pack(side="right", padx=(10, 4))
+            card = ctk.CTkFrame(
+                scroll, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=4, pady=3)
+            card.grid_columnconfigure(0, weight=1)
+
+            tag_parts = []
+            if item.get("service"):
+                tag_parts.append(self.t("badge_service"))
+            if item.get("regs"):
+                tag_parts.append(self.t("badge_registry"))
+            title_text = item["title"][self.lang]
+            if tag_parts:
+                title_text = f"{title_text}   [{', '.join(tag_parts)}]"
+
+            ctk.CTkLabel(
+                card, text=title_text, font=(FONT_FAMILY, 12, "bold"),
+                text_color=COL_TEXT, anchor="w",
+            ).grid(row=0, column=0, sticky="w", padx=(12, 8), pady=(8, 1))
+            ctk.CTkLabel(
+                card, text=item["desc"][self.lang], font=(FONT_FAMILY, 11),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=540, justify="left",
+            ).grid(row=1, column=0, sticky="w", padx=(12, 8), pady=(0, 8))
+
+            var = ctk.BooleanVar(value=bool(self._state_privacy.get(item["key"], False)))
+
+            def _on_toggle(k=item["key"], v=var):
+                self._state_privacy[k] = bool(v.get())
+                self._update_privacy_counter()
+
+            ctk.CTkSwitch(
+                card, text="", variable=var, width=48, command=_on_toggle,
+                progress_color=COL_ACCENT, fg_color="#1E2D4A",
+            ).grid(row=0, column=1, rowspan=2, padx=(8, 12), pady=8)
             self._privacy_vars.append((item, var))
+        self._update_privacy_counter()
 
     def on_privacy(self):
         selected = [(item, var) for item, var in self._privacy_vars if var.get()]
@@ -4028,42 +4577,58 @@ class WinExhaleApp(ctk.CTk):
     # ---------------------------------------------------------- tab: perf ---
 
     def _build_perf_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("perf_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
+        btn = CyberButton(
+            bar, text=self.t("btn_apply_perf"), width=10, height=32,
+            command=self.on_perf, btn_type="primary",
+        )
+        btn.pack(side="right")
+        rbtn = CyberButton(
+            bar, text=self.t("btn_restore_perf"), width=10, height=32,
+            command=self.on_perf_restore, btn_type="danger",
+        )
+        rbtn.pack(side="right", padx=(0, 8))
+        self._page_busy_widgets += [btn, rbtn]
 
-        body = ctk.CTkFrame(tab, fg_color=COL_CARD_2)
-        body.pack(fill="both", expand=True, padx=16, pady=(4, 6))
+        body = ctk.CTkFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        body.pack(fill="both", expand=True, padx=14, pady=(2, 12))
 
         self._perf_vars = []
         rows = (
-            ("switch_sysmain", "sysmain"),
-            ("switch_wsearch", "wsearch"),
-            ("switch_powerplan", "power"),
+            ("switch_sysmain", "perf_sysmain_desc", "sysmain"),
+            ("switch_wsearch", "perf_wsearch_desc", "wsearch"),
+            ("switch_powerplan", "perf_powerplan_desc", "power"),
         )
-        for label_key, var_key in rows:
-            row = ctk.CTkFrame(body, fg_color="transparent")
-            row.pack(fill="x", padx=14, pady=10)
-            ctk.CTkLabel(row, text=self.t(label_key), font=(FONT_FAMILY, 13, "bold"),
-                         text_color=COL_TEXT, anchor="w").pack(side="left")
-            var = ctk.BooleanVar(value=False)
-            ctk.CTkSwitch(row, text="", variable=var, width=56,
-                          progress_color=COL_ACCENT).pack(side="right")
-            self._perf_vars.append((var_key, var))
+        for label_key, desc_key, var_key in rows:
+            card = ctk.CTkFrame(
+                body, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=10, pady=(10, 0))
+            card.grid_columnconfigure(0, weight=1)
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=(2, 12))
-        btn = CyberButton(bar, text=self.t("btn_apply_perf"), width=220, height=36,
-                            corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                            fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_perf, btn_type="primary")
-        btn.pack(side="right")
-        rbtn = CyberButton(bar, text=self.t("btn_restore_perf"), width=180, height=36,
-                             corner_radius=8, fg_color=COL_CARD_2,
-                             hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                             command=self.on_perf_restore, btn_type="danger")
-        rbtn.pack(side="right", padx=8)
-        self._busy_widgets += [btn, rbtn]
+            ctk.CTkLabel(
+                card, text=self.t(label_key), font=(FONT_FAMILY, 13, "bold"),
+                text_color=COL_TEXT, anchor="w",
+            ).grid(row=0, column=0, sticky="w", padx=(14, 8), pady=(10, 2))
+            ctk.CTkLabel(
+                card, text=self.t(desc_key), font=(FONT_FAMILY, 11),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=540, justify="left",
+            ).grid(row=1, column=0, sticky="w", padx=(14, 8), pady=(0, 10))
+
+            var = ctk.BooleanVar(value=False)
+            if self._state_perf.get(var_key):
+                var.set(True)
+
+            def _on_toggle(k=var_key, v=var):
+                self._state_perf[k] = bool(v.get())
+
+            ctk.CTkSwitch(
+                card, text="", variable=var, width=48, command=_on_toggle,
+                progress_color=COL_ACCENT, fg_color="#1E2D4A",
+            ).grid(row=0, column=1, rowspan=2, padx=(8, 14), pady=10)
+            self._perf_vars.append((var_key, var))
 
     def on_perf(self):
         keys = [key for key, var in self._perf_vars if var.get()]
@@ -4098,7 +4663,9 @@ class WinExhaleApp(ctk.CTk):
         if "sysmain" in keys:
             if restore:
                 if self._restore_service_from_backup("SysMain", use_windows_defaults=use_windows_defaults):
-                    for key, var in self._perf_vars:
+                    if hasattr(self, "_state_perf"):
+                        self._state_perf["sysmain"] = False
+                    for key, var in getattr(self, "_perf_vars", []):
                         if key == "sysmain":
                             self._post(lambda v=var: v.set(False))
             else:
@@ -4106,7 +4673,9 @@ class WinExhaleApp(ctk.CTk):
         if "wsearch" in keys:
             if restore:
                 if self._restore_service_from_backup("WSearch", use_windows_defaults=use_windows_defaults):
-                    for key, var in self._perf_vars:
+                    if hasattr(self, "_state_perf"):
+                        self._state_perf["wsearch"] = False
+                    for key, var in getattr(self, "_perf_vars", []):
                         if key == "wsearch":
                             self._post(lambda v=var: v.set(False))
             else:
@@ -4147,44 +4716,106 @@ class WinExhaleApp(ctk.CTk):
 
     # ---------------------------------------------------- tab: annoyances ---
 
+    def _update_annoyances_counter(self):
+        lbl = getattr(self, "_annoy_count_lbl", None)
+        if lbl is None:
+            return
+        try:
+            if not lbl.winfo_exists():
+                return
+            n = sum(1 for _it, v in self._annoyance_vars if v.get())
+            lbl.configure(
+                text=f"{n}/{len(self._annoyance_vars)}",
+                text_color=COL_ACCENT if n > 0 else COL_TEXT_DIM,
+            )
+        except Exception:
+            pass
+
+    def _select_all_annoyances(self):
+        for item, var in self._annoyance_vars:
+            var.set(True)
+            self._state_annoyances[item["key"]] = True
+        self._update_annoyances_counter()
+
+    def _deselect_all_annoyances(self):
+        for item, var in self._annoyance_vars:
+            var.set(False)
+            self._state_annoyances[item["key"]] = False
+        self._update_annoyances_counter()
+
     def _build_annoyances_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("annoyances_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=4)
-        btn_apply = CyberButton(bar, text=self.t("btn_apply_annoyances"), width=220, height=34,
-                                  corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                                  fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                                  text_color=COL_ON_ACCENT, command=self.on_annoyances, btn_type="primary")
+        CyberButton(
+            bar, text=self.t("btn_select_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._select_all_annoyances, btn_type="secondary",
+        ).pack(side="left")
+        CyberButton(
+            bar, text=self.t("btn_deselect_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._deselect_all_annoyances, btn_type="secondary",
+        ).pack(side="left", padx=6)
+
+        self._annoy_count_lbl = ctk.CTkLabel(
+            bar, text="", font=(FONT_MONO, 10, "bold"), text_color=COL_TEXT_DIM,
+        )
+        self._annoy_count_lbl.pack(side="left", padx=6)
+
+        btn_apply = CyberButton(
+            bar, text=self.t("btn_apply_annoyances"), width=10, height=30,
+            command=self.on_annoyances, btn_type="primary",
+        )
         btn_apply.pack(side="right")
-        btn_restore = CyberButton(bar, text=self.t("btn_restore_annoyances"), width=180, height=34,
-                                    corner_radius=8, fg_color=COL_CARD_2,
-                                    hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                    command=self.on_annoyances_restore, btn_type="danger")
-        btn_restore.pack(side="right", padx=8)
-        self._busy_widgets += [btn_apply, btn_restore]
+        btn_restore = CyberButton(
+            bar, text=self.t("btn_restore_annoyances"), width=10, height=30,
+            command=self.on_annoyances_restore, btn_type="danger",
+        )
+        btn_restore.pack(side="right", padx=(0, 6))
+        self._page_busy_widgets += [btn_apply, btn_restore]
 
-        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
 
         self._annoyance_vars = []
         for item in ANNOYANCE_ITEMS:
-            row = ctk.CTkFrame(scroll, fg_color="transparent")
-            row.pack(fill="x", padx=10, pady=7)
-            texts = ctk.CTkFrame(row, fg_color="transparent")
-            texts.pack(side="left", fill="x", expand=True)
-            ctk.CTkLabel(texts, text=item["title"][self.lang],
-                         font=(FONT_FAMILY, 12, "bold"), text_color=COL_TEXT,
-                         anchor="w").pack(anchor="w")
-            ctk.CTkLabel(texts, text=item["desc"][self.lang], font=(FONT_FAMILY, 11),
-                         text_color=COL_TEXT_DIM, anchor="w", wraplength=680,
-                         justify="left").pack(anchor="w")
+            card = ctk.CTkFrame(
+                scroll, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=4, pady=3)
+            card.grid_columnconfigure(0, weight=1)
+
+            title_text = item["title"][self.lang]
+            if item["key"] == "bing_search":
+                title_text = f"{title_text}   [{self.t('badge_explorer_restart')}]"
+            elif item["key"] == "widgets":
+                title_text = f"{title_text}   [{self.t('badge_win11_protected')}]"
+
+            ctk.CTkLabel(
+                card, text=title_text, font=(FONT_FAMILY, 12, "bold"),
+                text_color=COL_TEXT, anchor="w",
+            ).grid(row=0, column=0, sticky="w", padx=(12, 8), pady=(8, 1))
+            ctk.CTkLabel(
+                card, text=item["desc"][self.lang], font=(FONT_FAMILY, 11),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=540, justify="left",
+            ).grid(row=1, column=0, sticky="w", padx=(12, 8), pady=(0, 8))
+
             var = ctk.BooleanVar(value=False)
-            ctk.CTkSwitch(row, text="", variable=var, width=56,
-                          progress_color=COL_ACCENT).pack(side="right", padx=(10, 4))
+            if self._state_annoyances.get(item["key"]):
+                var.set(True)
+
+            def _on_toggle(k=item["key"], v=var):
+                self._state_annoyances[k] = bool(v.get())
+                self._update_annoyances_counter()
+
+            ctk.CTkSwitch(
+                card, text="", variable=var, width=48, command=_on_toggle,
+                progress_color=COL_ACCENT, fg_color="#1E2D4A",
+            ).grid(row=0, column=1, rowspan=2, padx=(8, 12), pady=8)
             self._annoyance_vars.append((item, var))
+        self._update_annoyances_counter()
 
     def on_annoyances(self):
         selected = [(item, var) for item, var in self._annoyance_vars if var.get()]
@@ -4236,88 +4867,130 @@ class WinExhaleApp(ctk.CTk):
 
     # ----------------------------------------------------------- tab: DNS ---
 
+    def _format_dns_latency(self, key, lat, fastest_key):
+        if lat is None:
+            return "Timeout", COL_ERROR
+        is_fastest = (key == fastest_key)
+        text = f"{lat:.0f} ms" + (f"  ★ {self.t('dns_fastest_badge')}" if is_fastest else "")
+        if lat < 20.0:
+            color = COL_SUCCESS
+        elif lat < 50.0:
+            color = COL_WARN
+        else:
+            color = COL_ERROR
+        return text, color
+
     def _build_dns_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("dns_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        adapter_bar = ctk.CTkFrame(
+            tab, fg_color=COL_BG, corner_radius=8,
+            border_width=1, border_color=COL_BORDER,
+        )
+        adapter_bar.pack(fill="x", padx=14, pady=(10, 6))
+        ctk.CTkLabel(adapter_bar, text="●", font=(FONT_FAMILY, 10), text_color=COL_ACCENT).pack(
+            side="left", padx=(12, 6), pady=7
+        )
+        ctk.CTkLabel(
+            adapter_bar, text=self.t("dns_adapter_label"),
+            font=(FONT_FAMILY, 11, "bold"), text_color=COL_TEXT_DIM,
+        ).pack(side="left", padx=(0, 6), pady=7)
+        adapter_txt = self._current_adapter if self._current_adapter else self.t("dns_adapter_detecting")
+        adapter_col = COL_SUCCESS if self._current_adapter else COL_ACCENT
+        self.dns_adapter_label = ctk.CTkLabel(
+            adapter_bar, text=adapter_txt,
+            font=(FONT_MONO, 11, "bold"), text_color=adapter_col,
+        )
+        self.dns_adapter_label.pack(side="left", pady=7)
 
-        adapter_bar = ctk.CTkFrame(tab, fg_color=COL_CARD_2, corner_radius=8)
-        adapter_bar.pack(fill="x", padx=16, pady=4)
-        ctk.CTkLabel(adapter_bar, text=self.t("dns_adapter_label"),
-                     font=(FONT_FAMILY, 11, "bold"), text_color=COL_TEXT_DIM).pack(side="left", padx=(14, 6), pady=8)
-        self.dns_adapter_label = ctk.CTkLabel(adapter_bar, text=self.t("dns_adapter_detecting"),
-                                              font=(FONT_FAMILY, 11, "bold"), text_color=COL_ACCENT)
-        self.dns_adapter_label.pack(side="left", pady=8)
+        btn_widget = CyberButton(
+            adapter_bar, text="↗ " + self.t("btn_detach_widget"), width=10, height=26,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self.open_dns_widget, btn_type="secondary",
+        )
+        btn_widget.pack(side="right", padx=8, pady=5)
 
-        action_bar = ctk.CTkFrame(tab, fg_color="transparent")
-        action_bar.pack(fill="x", padx=16, pady=4)
-        btn_bench = CyberButton(action_bar, text=self.t("btn_benchmark_dns"), width=160, height=34,
-                                  corner_radius=8, fg_color=COL_CARD_2,
-                                  hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                  command=self.on_benchmark_dns, btn_type="primary")
+        action_bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        action_bar.pack(fill="x", padx=14, pady=(0, 6))
+        btn_bench = CyberButton(
+            action_bar, text=self.t("btn_benchmark_dns"), width=10, height=32,
+            command=self.on_benchmark_dns, btn_type="accent_outline",
+        )
         btn_bench.pack(side="left")
 
-        btn_widget = CyberButton(action_bar, text=self.t("btn_detach_widget"), width=140, height=34,
-                                   corner_radius=8, fg_color="transparent", border_width=1,
-                                   border_color=COL_ACCENT_DARK, text_color=COL_ACCENT,
-                                   hover_color=COL_CARD_2, command=self.open_dns_widget, btn_type="nav")
-        btn_widget.pack(side="left", padx=10)
-
-        btn_apply = CyberButton(action_bar, text=self.t("btn_apply_dns"), width=200, height=34,
-                                  corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                                  fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                                  text_color=COL_ON_ACCENT, command=self.on_apply_dns, btn_type="primary")
+        btn_apply = CyberButton(
+            action_bar, text=self.t("btn_apply_dns"), width=10, height=32,
+            command=self.on_apply_dns, btn_type="primary",
+        )
         btn_apply.pack(side="right")
 
-        btn_reset = CyberButton(action_bar, text=self.t("btn_reset_dns"), width=190, height=34,
-                                  corner_radius=8, fg_color=COL_CARD_2,
-                                  hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                                  command=self.on_reset_dns, btn_type="danger")
-        btn_reset.pack(side="right", padx=8)
-        self._busy_widgets += [btn_bench, btn_apply, btn_reset]
+        btn_reset = CyberButton(
+            action_bar, text=self.t("btn_reset_dns"), width=10, height=32,
+            command=self.on_reset_dns, btn_type="danger",
+        )
+        btn_reset.pack(side="right", padx=(0, 8))
+        self._page_busy_widgets += [btn_bench, btn_apply, btn_reset]
 
-        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
 
-        self._dns_radio_var = ctk.StringVar(value=DNS_SERVERS[0]["key"])
+        self._dns_radio_var = ctk.StringVar(value=self._state_dns_key)
         self._dns_latency_labels = {}
 
+        def _on_dns_select():
+            self._state_dns_key = self._dns_radio_var.get()
+
         for srv in DNS_SERVERS:
-            card = ctk.CTkFrame(scroll, fg_color=COL_CARD, corner_radius=8)
-            card.pack(fill="x", padx=8, pady=4)
+            card = ctk.CTkFrame(
+                scroll, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=4, pady=3)
+            card.grid_columnconfigure(1, weight=1)
 
-            radio = ctk.CTkRadioButton(card, text="", variable=self._dns_radio_var,
-                                       value=srv["key"], width=24,
-                                       fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER)
-            radio.pack(side="left", padx=(12, 6), pady=12)
+            ctk.CTkRadioButton(
+                card, text="", variable=self._dns_radio_var, value=srv["key"],
+                width=22, command=_on_dns_select,
+                fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
+            ).grid(row=0, column=0, rowspan=2, padx=(12, 6), pady=10)
 
-            info = ctk.CTkFrame(card, fg_color="transparent")
-            info.pack(side="left", fill="x", expand=True, pady=8)
+            ctk.CTkLabel(
+                card, text=f"{srv['name']}   ({srv['primary']}  /  {srv['secondary']})",
+                font=(FONT_FAMILY, 12, "bold"), text_color=COL_TEXT, anchor="w",
+            ).grid(row=0, column=1, sticky="w", padx=(2, 8), pady=(8, 1))
+            ctk.CTkLabel(
+                card, text=srv["desc"][self.lang], font=(FONT_FAMILY, 11),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=390, justify="left",
+            ).grid(row=1, column=1, sticky="w", padx=(2, 8), pady=(0, 8))
 
-            header_frame = ctk.CTkFrame(info, fg_color="transparent")
-            header_frame.pack(fill="x", anchor="w")
-            ctk.CTkLabel(header_frame, text=srv["name"], font=(FONT_FAMILY, 13, "bold"),
-                         text_color=COL_TEXT, anchor="w").pack(side="left")
-            ctk.CTkLabel(header_frame, text=f"({srv['primary']} / {srv['secondary']})",
-                         font=(FONT_FAMILY, 11), text_color=COL_ACCENT, anchor="w").pack(side="left", padx=8)
+            cached = self._dns_results_cache.get(srv["key"], "MISSING")
+            if cached != "MISSING":
+                lat_txt, lat_col = self._format_dns_latency(srv["key"], cached, self._dns_fastest_key)
+            else:
+                lat_txt, lat_col = "— ms", COL_TEXT_DIM
 
-            ctk.CTkLabel(info, text=srv["desc"][self.lang], font=(FONT_FAMILY, 11),
-                         text_color=COL_TEXT_DIM, anchor="w").pack(anchor="w")
-
-            lat_lbl = ctk.CTkLabel(card, text="— ms", font=(FONT_MONO, 12, "bold"),
-                                  text_color=COL_TEXT_DIM, width=100)
-            lat_lbl.pack(side="right", padx=14)
+            lat_lbl = ctk.CTkLabel(
+                card, text=lat_txt, font=(FONT_MONO, 12, "bold"),
+                text_color=lat_col, width=130, anchor="e",
+            )
+            lat_lbl.grid(row=0, column=2, rowspan=2, padx=(6, 14), pady=10)
             self._dns_latency_labels[srv["key"]] = lat_lbl
 
-        self.after(400, self._detect_dns_adapter)
+        self.after(200, self._detect_dns_adapter)
 
     def _detect_dns_adapter(self):
         def worker():
             adapter = get_active_network_adapter()
             self._current_adapter = adapter
-            self._post(lambda: self.dns_adapter_label.configure(
-                text=adapter if adapter else self.t("dns_adapter_none"),
-                text_color=COL_SUCCESS if adapter else COL_WARN))
+
+            def _apply():
+                lbl = getattr(self, "dns_adapter_label", None)
+                if lbl is not None and lbl.winfo_exists():
+                    lbl.configure(
+                        text=adapter if adapter else self.t("dns_adapter_none"),
+                        text_color=COL_SUCCESS if adapter else COL_WARN,
+                    )
+
+            self._post(_apply)
+
         threading.Thread(target=worker, daemon=True).start()
 
     def on_benchmark_dns(self):
@@ -4327,13 +5000,21 @@ class WinExhaleApp(ctk.CTk):
         self.log(self.t("log_dns_bench_start"), "info")
         results = {}
 
+        def _set_lbl(key, text, color):
+            lbl = getattr(self, "_dns_latency_labels", {}).get(key)
+            if lbl is not None:
+                try:
+                    if lbl.winfo_exists():
+                        lbl.configure(text=text, text_color=color)
+                except Exception:
+                    pass
+
         for srv in DNS_SERVERS:
-            lbl = self._dns_latency_labels.get(srv["key"])
-            if lbl:
-                self._post(lambda l=lbl: l.configure(text=self.t("dns_latency_measuring"), text_color=COL_TEXT_DIM))
+            self._post(lambda k=srv["key"]: _set_lbl(k, self.t("dns_latency_measuring"), COL_TEXT_DIM))
 
             lat = measure_dns_latency(srv["primary"], timeout=1.5, iterations=3)
             results[srv["key"]] = lat
+            self._dns_results_cache[srv["key"]] = lat
 
             if lat is not None:
                 self.log(self.t("log_dns_bench_res", name=srv["name"], ip=srv["primary"], ms=f"{lat:.1f}"), "info")
@@ -4343,30 +5024,17 @@ class WinExhaleApp(ctk.CTk):
         # Find fastest valid latency
         valid = {k: v for k, v in results.items() if v is not None}
         fastest_key = min(valid, key=valid.get) if valid else None
+        self._dns_fastest_key = fastest_key
 
         for srv in DNS_SERVERS:
             k = srv["key"]
-            lat = results.get(k)
-            lbl = self._dns_latency_labels.get(k)
-            if not lbl:
-                continue
-
-            if lat is None:
-                self._post(lambda l=lbl: l.configure(text="Timeout", text_color=COL_ERROR))
-            else:
-                is_fastest = (k == fastest_key)
-                text = f"{lat:.0f} ms" + (f" ({self.t('dns_fastest_badge')})" if is_fastest else "")
-                if lat < 20.0:
-                    color = COL_SUCCESS
-                elif lat < 50.0:
-                    color = COL_WARN
-                else:
-                    color = COL_ERROR
-                self._post(lambda l=lbl, t=text, c=color: l.configure(text=t, text_color=c))
+            text, color = self._format_dns_latency(k, results.get(k), fastest_key)
+            self._post(lambda k=k, t=text, c=color: _set_lbl(k, t, c))
 
         if fastest_key and valid.get(fastest_key) is not None:
             fastest_srv = next(s for s in DNS_SERVERS if s["key"] == fastest_key)
-            self._post(lambda k=fastest_key: self._dns_radio_var.set(k))
+            self._state_dns_key = fastest_key
+            self._post(lambda k=fastest_key: self._dns_radio_var.set(k) if hasattr(self, "_dns_radio_var") else None)
             self.log(self.t("log_dns_bench_done", name=fastest_srv["name"], ms=f"{valid[fastest_key]:.1f}"), "success")
 
     def on_apply_dns(self):
@@ -4406,62 +5074,109 @@ class WinExhaleApp(ctk.CTk):
 
     # ------------------------------------------------- tab: App Installer ---
 
+    def _update_apps_counter(self):
+        lbl = getattr(self, "_apps_count_lbl", None)
+        if lbl is None:
+            return
+        try:
+            if not lbl.winfo_exists():
+                return
+            n = sum(1 for _a, v in self._app_vars if v.get())
+            lbl.configure(
+                text=self.t("selected_count", n=n, total=len(self._app_vars)),
+                text_color=COL_ACCENT if n > 0 else COL_TEXT_DIM,
+            )
+        except Exception:
+            pass
+
     def _build_apps_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("apps_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=4)
-        CyberButton(bar, text=self.t("btn_select_all"), width=130, height=30, corner_radius=6,
-                      fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._select_all_apps, btn_type="nav").pack(side="left")
-        CyberButton(bar, text=self.t("btn_deselect_all"), width=130, height=30, corner_radius=6,
-                      fg_color=COL_CARD_2, hover_color=COL_ACCENT_DARK, text_color=COL_TEXT,
-                      command=self._deselect_all_apps, btn_type="nav").pack(side="left", padx=8)
-        btn = CyberButton(bar, text=self.t("btn_install_apps"), width=240, height=34,
-                            corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                            fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_install_apps, btn_type="primary")
+        CyberButton(
+            bar, text=self.t("btn_select_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._select_all_apps, btn_type="secondary",
+        ).pack(side="left")
+        CyberButton(
+            bar, text=self.t("btn_deselect_all"), width=10, height=30,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self._deselect_all_apps, btn_type="secondary",
+        ).pack(side="left", padx=6)
+
+        self._apps_count_lbl = ctk.CTkLabel(
+            bar, text="", font=(FONT_MONO, 11, "bold"), text_color=COL_TEXT_DIM,
+        )
+        self._apps_count_lbl.pack(side="left", padx=8)
+
+        btn = CyberButton(
+            bar, text=self.t("btn_install_apps"), width=10, height=32,
+            command=self.on_install_apps, btn_type="primary",
+        )
         btn.pack(side="right")
-        self._busy_widgets.append(btn)
+        self._page_busy_widgets.append(btn)
 
-        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
+        scroll.grid_columnconfigure(0, weight=1, uniform="appcol")
+        scroll.grid_columnconfigure(1, weight=1, uniform="appcol")
 
         self._app_vars = []
+        grid_row = 0
         for cat in APP_PACKAGES:
-            cat_header = ctk.CTkFrame(scroll, fg_color="transparent")
-            cat_header.pack(fill="x", padx=8, pady=(10, 2))
-            ctk.CTkLabel(cat_header, text=self.t(cat["category"]), font=(FONT_FAMILY, 12, "bold"),
-                         text_color=COL_ACCENT).pack(anchor="w")
+            ctk.CTkLabel(
+                scroll, text=self.t(cat["category"]), font=(FONT_FAMILY, 12, "bold"),
+                text_color=COL_ACCENT, anchor="w",
+            ).grid(row=grid_row, column=0, columnspan=2, sticky="w", padx=6, pady=(10 if grid_row > 0 else 4, 3))
+            grid_row += 1
 
-            for app in cat["apps"]:
-                row = ctk.CTkFrame(scroll, fg_color=COL_CARD, corner_radius=6)
-                row.pack(fill="x", padx=8, pady=3)
+            for idx, app in enumerate(cat["apps"]):
+                r = grid_row + (idx // 2)
+                c = idx % 2
+                card = ctk.CTkFrame(
+                    scroll, fg_color=COL_CARD_2, corner_radius=8,
+                    border_width=1, border_color=COL_BORDER,
+                )
+                card.grid(row=r, column=c, sticky="ew", padx=4, pady=3)
+                card.grid_columnconfigure(1, weight=1)
 
-                var = ctk.BooleanVar(value=False)
-                cb = ctk.CTkCheckBox(row, text="", variable=var, width=24,
-                                     fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                                     checkmark_color=COL_ON_ACCENT)
-                cb.pack(side="left", padx=(10, 6), pady=8)
+                var = ctk.BooleanVar(value=bool(self._state_apps.get(app["id"], False)))
 
-                texts = ctk.CTkFrame(row, fg_color="transparent")
-                texts.pack(side="left", fill="x", expand=True, pady=6)
-                ctk.CTkLabel(texts, text=app["name"], font=(FONT_FAMILY, 12, "bold"),
-                             text_color=COL_TEXT, anchor="w").pack(anchor="w")
-                ctk.CTkLabel(texts, text=f"{app['desc']}  •  [{app['id']}]",
-                             font=(FONT_FAMILY, 10), text_color=COL_TEXT_DIM, anchor="w").pack(anchor="w")
+                def _on_toggle(pid=app["id"], v=var):
+                    self._state_apps[pid] = bool(v.get())
+                    self._update_apps_counter()
+
+                ctk.CTkCheckBox(
+                    card, text="", variable=var, width=22, command=_on_toggle,
+                    fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
+                    checkmark_color=COL_ON_ACCENT, border_color="#2B3F66",
+                ).grid(row=0, column=0, rowspan=2, padx=(10, 4), pady=8)
+
+                ctk.CTkLabel(
+                    card, text=app["name"], font=(FONT_FAMILY, 12, "bold"),
+                    text_color=COL_TEXT, anchor="w",
+                ).grid(row=0, column=1, sticky="w", padx=(2, 8), pady=(6, 0))
+                ctk.CTkLabel(
+                    card, text=f"{app['desc']}  •  {app['id']}",
+                    font=(FONT_FAMILY, 10), text_color=COL_TEXT_DIM,
+                    anchor="w", wraplength=245, justify="left",
+                ).grid(row=1, column=1, sticky="w", padx=(2, 8), pady=(0, 6))
 
                 self._app_vars.append((app, var))
+            grid_row += (len(cat["apps"]) + 1) // 2
+        self._update_apps_counter()
 
     def _select_all_apps(self):
-        for _app, var in self._app_vars:
+        for app, var in self._app_vars:
             var.set(True)
+            self._state_apps[app["id"]] = True
+        self._update_apps_counter()
 
     def _deselect_all_apps(self):
-        for _app, var in self._app_vars:
+        for app, var in self._app_vars:
             var.set(False)
+            self._state_apps[app["id"]] = False
+        self._update_apps_counter()
 
     def on_install_apps(self):
         selected = [app for app, var in self._app_vars if var.get()]
@@ -4508,49 +5223,66 @@ class WinExhaleApp(ctk.CTk):
     # --------------------------------------------------------- tab: clean ---
 
     def _build_clean_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("clean_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
 
-        body = ctk.CTkFrame(tab, fg_color=COL_CARD_2)
-        body.pack(fill="both", expand=True, padx=16, pady=(4, 6))
+        self.freed_label = ctk.CTkLabel(
+            bar, text=self._last_freed_text, font=(FONT_MONO, 13, "bold"),
+            text_color=COL_SUCCESS,
+        )
+        self.freed_label.pack(side="left", padx=4)
+
+        btn = CyberButton(
+            bar, text=self.t("btn_clean"), width=10, height=32,
+            command=self.on_clean, btn_type="primary",
+        )
+        btn.pack(side="right")
+
+        btn_widget = CyberButton(
+            bar, text="↗ " + self.t("btn_detach_widget"), width=10, height=32,
+            font=(FONT_FAMILY, 11, "bold"),
+            command=self.open_junk_widget, btn_type="accent_outline",
+        )
+        btn_widget.pack(side="right", padx=(0, 8))
+        self._page_busy_widgets.append(btn)
+
+        body = ctk.CTkFrame(tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER)
+        body.pack(fill="both", expand=True, padx=14, pady=(2, 12))
 
         self._clean_vars = []
         rows = (
-            ("switch_user_temp", "user_temp"),
-            ("switch_win_temp", "win_temp"),
-            ("switch_dns", "dns"),
-            ("switch_shader", "shader"),
+            ("switch_user_temp", "clean_user_temp_desc", "user_temp"),
+            ("switch_win_temp", "clean_win_temp_desc", "win_temp"),
+            ("switch_dns", "clean_dns_desc", "dns"),
+            ("switch_shader", "clean_shader_desc", "shader"),
         )
-        for label_key, var_key in rows:
-            row = ctk.CTkFrame(body, fg_color="transparent")
-            row.pack(fill="x", padx=14, pady=8)
-            ctk.CTkLabel(row, text=self.t(label_key), font=(FONT_FAMILY, 13, "bold"),
-                         text_color=COL_TEXT, anchor="w").pack(side="left")
-            var = ctk.BooleanVar(value=True)
-            ctk.CTkSwitch(row, text="", variable=var, width=56,
-                          progress_color=COL_ACCENT).pack(side="right")
-            self._clean_vars.append((var_key, var))
+        for label_key, desc_key, var_key in rows:
+            card = ctk.CTkFrame(
+                body, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=8, pady=(6, 0))
+            card.grid_columnconfigure(0, weight=1)
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=(2, 12))
-        btn = CyberButton(bar, text=self.t("btn_clean"), width=220, height=36,
-                            corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                            fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOVER,
-                            text_color=COL_ON_ACCENT, command=self.on_clean, btn_type="danger")
-        btn.pack(side="right")
-        
-        btn_widget = CyberButton(bar, text=self.t("btn_detach_widget"), width=160, height=36,
-                                   corner_radius=8, font=(FONT_FAMILY, 12, "bold"),
-                                   fg_color="transparent", border_width=1, border_color=COL_ACCENT_DARK,
-                                   text_color=COL_ACCENT, hover_color=COL_CARD_2,
-                                   command=self.open_junk_widget, btn_type="nav")
-        btn_widget.pack(side="right", padx=14)
-        
-        self._busy_widgets.append(btn)
-        self.freed_label = ctk.CTkLabel(bar, text="—", font=(FONT_FAMILY, 13, "bold"),
-                                        text_color=COL_SUCCESS)
-        self.freed_label.pack(side="left", padx=14)
+            ctk.CTkLabel(
+                card, text=self.t(label_key), font=(FONT_FAMILY, 12, "bold"),
+                text_color=COL_TEXT, anchor="w",
+            ).grid(row=0, column=0, sticky="w", padx=(12, 8), pady=(6, 0))
+            ctk.CTkLabel(
+                card, text=self.t(desc_key), font=(FONT_FAMILY, 11),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=540, justify="left",
+            ).grid(row=1, column=0, sticky="w", padx=(12, 8), pady=(0, 6))
+
+            var = ctk.BooleanVar(value=bool(self._state_clean.get(var_key, True)))
+
+            def _on_toggle(k=var_key, v=var):
+                self._state_clean[k] = bool(v.get())
+
+            ctk.CTkSwitch(
+                card, text="", variable=var, width=48, command=_on_toggle,
+                progress_color=COL_ACCENT, fg_color="#1E2D4A",
+            ).grid(row=0, column=1, rowspan=2, padx=(8, 12), pady=6)
+            self._clean_vars.append((var_key, var))
 
     def on_clean(self):
         keys = [key for key, var in self._clean_vars if var.get()]
@@ -4569,8 +5301,15 @@ class WinExhaleApp(ctk.CTk):
         total = 0
 
         def report_total():
-            self._post(lambda: self.freed_label.configure(
-                text=self.t("label_freed", size=fmt_bytes(total))))
+            txt = self.t("label_freed", size=fmt_bytes(total))
+            self._last_freed_text = txt
+
+            def _upd():
+                lbl = getattr(self, "freed_label", None)
+                if lbl is not None and lbl.winfo_exists():
+                    lbl.configure(text=txt)
+
+            self._post(_upd)
 
         groups = []
         if "user_temp" in keys:
@@ -4610,60 +5349,79 @@ class WinExhaleApp(ctk.CTk):
     # ---------------------------------------------------- tab: startup -----
 
     def _build_startup_tab(self, tab):
-        ctk.CTkLabel(tab, text=self.t("startup_desc"), font=(FONT_FAMILY, 11),
-                     text_color=COL_TEXT_DIM, wraplength=760, justify="left",
-                     anchor="w").pack(anchor="w", padx=16, pady=(10, 4))
-
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.pack(fill="x", padx=16, pady=4)
-        self.startup_status_label = ctk.CTkLabel(bar, text="…",
-                                                 font=(FONT_FAMILY, 12, "bold"),
-                                                 text_color=COL_TEXT_DIM)
-        self.startup_status_label.pack(side="left")
-        btn = CyberButton(bar, text=self.t("btn_refresh"), width=150, height=32,
-                            corner_radius=8, fg_color=COL_ACCENT,
-                            hover_color=COL_ACCENT_HOVER, text_color=COL_ON_ACCENT,
-                            command=self.on_startup_refresh, btn_type="primary")
+        bar = ctk.CTkFrame(tab, fg_color="transparent", border_width=0)
+        bar.pack(fill="x", padx=14, pady=(10, 6))
+        self.startup_status_label = ctk.CTkLabel(
+            bar, text="…", font=(FONT_MONO, 11, "bold"), text_color=COL_ACCENT,
+        )
+        self.startup_status_label.pack(side="left", padx=4)
+        btn = CyberButton(
+            bar, text=self.t("btn_refresh"), width=10, height=32,
+            command=self.on_startup_refresh, btn_type="accent_outline",
+        )
         btn.pack(side="right")
-        self._busy_widgets.append(btn)
+        self._page_busy_widgets.append(btn)
 
-        self.startup_scroll = ctk.CTkScrollableFrame(tab, fg_color=COL_CARD_2)
-        self.startup_scroll.pack(fill="both", expand=True, padx=16, pady=(4, 12))
+        self.startup_scroll = ctk.CTkScrollableFrame(
+            tab, fg_color=COL_BG, corner_radius=8, border_width=1, border_color=COL_BORDER,
+        )
+        self.startup_scroll.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self._startup_switches = []
-        self._startup_loaded = False
-        self._populate_startup_rows([])
+        if self._startup_items_cache is not None:
+            self._populate_startup_rows(self._startup_items_cache)
+        else:
+            self._startup_loaded = False
+            self._populate_startup_rows([])
 
     def _populate_startup_rows(self, items):
-        for widget in self.startup_scroll.winfo_children():
+        self._startup_items_cache = list(items)
+        scroll = getattr(self, "startup_scroll", None)
+        if scroll is None or not scroll.winfo_exists():
+            return
+        for widget in scroll.winfo_children():
             widget.destroy()
         self._startup_switches = []
         if not items:
-            ctk.CTkLabel(self.startup_scroll, text=self.t("startup_empty"),
-                         font=(FONT_FAMILY, 12), text_color=COL_TEXT_DIM).pack(pady=18)
+            ctk.CTkLabel(
+                scroll, text=self.t("startup_empty"),
+                font=(FONT_FAMILY, 12), text_color=COL_TEXT_DIM,
+            ).pack(pady=18)
         for item in items:
-            row = ctk.CTkFrame(self.startup_scroll, fg_color=COL_CARD, corner_radius=8)
-            row.pack(fill="x", padx=8, pady=4)
-            texts = ctk.CTkFrame(row, fg_color="transparent")
-            texts.pack(side="left", fill="x", expand=True, padx=(12, 6), pady=8)
-            ctk.CTkLabel(texts, text=item["name"], font=(FONT_FAMILY, 12, "bold"),
-                         text_color=COL_TEXT if not item["disabled"] else COL_TEXT_DIM,
-                         anchor="w").pack(anchor="w")
-            ctk.CTkLabel(texts, text=item["command"], font=(FONT_FAMILY, 10),
-                         text_color=COL_TEXT_DIM, anchor="w", wraplength=640,
-                         justify="left").pack(anchor="w")
-            var = ctk.BooleanVar(value=not item["disabled"])
-            switch = ctk.CTkSwitch(row, text="", variable=var, width=56,
-                                   progress_color=COL_ACCENT,
-                                   command=lambda it=item, v=var: self.on_startup_toggle(it, v))
-            switch.pack(side="right", padx=(4, 12))
+            card = ctk.CTkFrame(
+                scroll, fg_color=COL_CARD_2, corner_radius=8,
+                border_width=1, border_color=COL_BORDER,
+            )
+            card.pack(fill="x", padx=4, pady=3)
+            card.grid_columnconfigure(0, weight=1)
+
+            ctk.CTkLabel(
+                card, text=item["name"], font=(FONT_FAMILY, 12, "bold"),
+                text_color=COL_TEXT if not item["disabled"] else COL_TEXT_DIM,
+                anchor="w",
+            ).grid(row=0, column=0, sticky="w", padx=(12, 8), pady=(8, 1))
+            ctk.CTkLabel(
+                card, text=item["command"], font=(FONT_MONO, 10),
+                text_color=COL_TEXT_DIM, anchor="w", wraplength=460, justify="left",
+            ).grid(row=1, column=0, sticky="w", padx=(12, 8), pady=(0, 8))
+
             source = item["source"] if item["source"] != "Folder" else self.t("src_folder")
-            ctk.CTkLabel(row, text=source, font=(FONT_FAMILY, 10, "bold"),
-                         text_color=COL_ACCENT if not item["disabled"] else COL_TEXT_DIM
-                         ).pack(side="right", padx=(4, 8))
+            ctk.CTkLabel(
+                card, text=source, font=(FONT_MONO, 10, "bold"),
+                text_color=COL_ACCENT if not item["disabled"] else COL_TEXT_DIM,
+            ).grid(row=0, column=1, rowspan=2, padx=(6, 8), pady=8)
+
+            var = ctk.BooleanVar(value=not item["disabled"])
+            switch = ctk.CTkSwitch(
+                card, text="", variable=var, width=48,
+                progress_color=COL_ACCENT, fg_color="#1E2D4A",
+                command=lambda it=item, v=var: self.on_startup_toggle(it, v),
+            )
+            switch.grid(row=0, column=2, rowspan=2, padx=(4, 12), pady=8)
             self._startup_switches.append(switch)
         disabled_count = sum(1 for it in items if it["disabled"])
-        self.startup_status_label.configure(
-            text=self.t("startup_status", n=len(items), d=disabled_count))
+        lbl = getattr(self, "startup_status_label", None)
+        if lbl is not None and lbl.winfo_exists():
+            lbl.configure(text=self.t("startup_status", n=len(items), d=disabled_count))
 
     def on_startup_refresh(self):
         if self.busy or self._task_lock.locked():
@@ -4677,6 +5435,7 @@ class WinExhaleApp(ctk.CTk):
         self.log(self.t("log_startup_scan"), "info")
         items = scan_startup_items()
         self._startup_loaded = True
+        self._startup_items_cache = list(items)
         self.log(self.t("log_startup_scan_done", n=len(items)), "dim")
         self._post(lambda: self._populate_startup_rows(items))
 
@@ -4702,6 +5461,7 @@ class WinExhaleApp(ctk.CTk):
         try:
             items = scan_startup_items()
             self._startup_loaded = True
+            self._startup_items_cache = list(items)
             self._post(lambda: self._populate_startup_rows(items))
         except Exception as exc:
             self.log(self.t("log_startup_err", name=item["name"], err=exc), "error")
