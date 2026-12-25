@@ -218,6 +218,7 @@ _SYSTEM_EXE_RELPATHS = {
     "ipconfig.exe": os.path.join("System32", "ipconfig.exe"),
     "ping.exe": os.path.join("System32", "ping.exe"),
     "netsh.exe": os.path.join("System32", "netsh.exe"),
+    "taskkill.exe": os.path.join("System32", "taskkill.exe"),
 }
 
 
@@ -353,10 +354,10 @@ def run_simple(args, timeout=120, encoding="oem"):
         return 1, str(exc)
 
 
+# Official Microsoft winget return codes (AppInstallerErrors.h / returnCodes.md)
 _WINGET_ALREADY_INSTALLED_CODES = frozenset({
-    0x8A15002B,  # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
-    0x8A150061,  # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
-    0x8A15004A,  # APPINSTALLER_CLI_ERROR_NO_APPLICABLE_UPGRADE
+    0x8A15002B,  # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE: No applicable update found (-1978335189)
+    0x8A150061,  # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED: Found at least one version installed (-1978335135)
 })
 
 _WINGET_ALREADY_INSTALLED_PHRASES = (
@@ -377,8 +378,44 @@ def is_winget_already_installed(rc, output_lines):
     return any(phrase in merged for phrase in _WINGET_ALREADY_INSTALLED_PHRASES)
 
 
+def _kill_process_tree(pid):
+    """Terminate a process and all its child processes via taskkill /T /F."""
+    return run_simple(
+        [system_exe("taskkill.exe"), "/PID", str(pid), "/T", "/F"],
+        timeout=15,
+    )
+
+
+def is_msi_service_running():
+    """Return True if the Windows Installer (msiserver) service or _MSIExecute mutex is active."""
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p]
+        kernel32.OpenMutexW.restype = ctypes.c_void_p
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+        handle = kernel32.OpenMutexW(0x00100000, False, r"Global\_MSIExecute")
+        if handle:
+            kernel32.CloseHandle(handle)
+            return True
+        if ctypes.get_last_error() == 5:  # ERROR_ACCESS_DENIED -> mutex exists
+            return True
+    except Exception:
+        pass
+    rc, out = run_powershell(
+        "(Get-Service -Name 'msiserver' -ErrorAction SilentlyContinue).Status",
+        timeout=10,
+    )
+    if rc == 0 and any(
+        line.strip().lower() in ("running", "startpending")
+        for line in (out or "").splitlines()
+    ):
+        return True
+    return False
+
+
 def run_winget_install(winget_path, pkg_id, on_line=None, timeout=600):
-    """Run winget install with UTF-8 decoding and an enforced hard timeout that kills the process.
+    """Run winget install with UTF-8 decoding and an enforced hard timeout that kills the process tree.
 
     Returns (returncode, timed_out, output_lines).
     """
@@ -431,6 +468,7 @@ def run_winget_install(winget_path, pkg_id, on_line=None, timeout=600):
     except subprocess.TimeoutExpired:
         timed_out = True
         rc = 124
+        _kill_process_tree(proc.pid)
         try:
             proc.kill()
         except OSError:
@@ -619,7 +657,8 @@ TRANSLATIONS = {
         "log_app_start": "Installing {name} ({id})...",
         "log_app_ok": "Successfully installed {name}.",
         "log_app_already": "{name} is already installed (no update available).",
-        "log_app_timeout": "Installation timed out: {name}",
+        "log_app_timeout": "Installation timed out for {name} — process tree terminated, but the installation may still be running in the background.",
+        "log_apps_msi_abort": "Windows Installer (MSI) service is still running — aborting remaining installations to avoid conflicts.",
         "log_app_warn": "Installation finished with code {rc}: {name}",
         "log_apps_done": "All selected applications processed.",
 
@@ -799,7 +838,8 @@ TRANSLATIONS = {
         "log_app_start": "Installation de {name} ({id})...",
         "log_app_ok": "Installation réussie de {name}.",
         "log_app_already": "{name} est déjà installé (aucune mise à jour disponible).",
-        "log_app_timeout": "Délai d'installation dépassé : {name}",
+        "log_app_timeout": "Délai d'installation dépassé pour {name} — arbre de processus arrêté, mais l'installation peut encore être en cours en arrière-plan.",
+        "log_apps_msi_abort": "Le service Windows Installer (MSI) est encore actif — arrêt de la file d'installation pour éviter tout conflit.",
         "log_app_warn": "Installation terminée avec le code {rc} : {name}",
         "log_apps_done": "Toutes les applications sélectionnées ont été traitées.",
 
@@ -2136,29 +2176,43 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
             err = ""
             try:
                 adapter = get_active_network_adapter()
-                if adapter:
+                if not adapter:
+                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
+                else:
+                    self.app.log(
+                        self.app.t(
+                            "log_dns_applying",
+                            adapter=adapter,
+                            name=srv["name"],
+                            p=srv["primary"],
+                            s=srv["secondary"],
+                        ),
+                        "info",
+                    )
                     ok, err = apply_dns_for_adapter(adapter, srv["primary"], srv["secondary"])
+                    if ok:
+                        self.app.log(self.app.t("log_dns_applied"), "success")
+                    else:
+                        self.app.log(self.app.t("log_dns_err", err=err), "error")
             except Exception as exc:
                 ok, err = False, str(exc)
+                self.app.log(self.app.t("log_dns_err", err=err), "error")
             finally:
                 self.app.finish_task_from_worker(log_done=False)
 
             def _ui():
                 if not adapter:
                     self.status_lbl.configure(text=self.app.t("widget_no_adapter"), text_color=COL_ERROR)
-                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
                 elif ok:
                     self.status_lbl.configure(
                         text=self.app.t("widget_applied", name=best_name, adapter=adapter),
                         text_color=COL_SUCCESS,
                     )
-                    self.app.log(self.app.t("log_dns_applied"), "success")
                 else:
                     self.status_lbl.configure(
                         text=self.app.t("widget_dns_err", err=err),
                         text_color=COL_ERROR,
                     )
-                    self.app.log(self.app.t("log_dns_err", err=err), "error")
                 self.apply_btn.configure(state="normal")
                 self.reset_btn.configure(state="normal")
 
@@ -2181,29 +2235,34 @@ class DNSOptimizerWidget(ctk.CTkToplevel):
             err = ""
             try:
                 adapter = get_active_network_adapter()
-                if adapter:
+                if not adapter:
+                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
+                else:
+                    self.app.log(self.app.t("log_dns_resetting", adapter=adapter), "info")
                     ok, err = reset_dns_for_adapter(adapter)
+                    if ok:
+                        self.app.log(self.app.t("log_dns_reset"), "success")
+                    else:
+                        self.app.log(self.app.t("log_dns_err", err=err), "error")
             except Exception as exc:
                 ok, err = False, str(exc)
+                self.app.log(self.app.t("log_dns_err", err=err), "error")
             finally:
                 self.app.finish_task_from_worker(log_done=False)
 
             def _ui():
                 if not adapter:
                     self.status_lbl.configure(text=self.app.t("widget_no_adapter"), text_color=COL_ERROR)
-                    self.app.log(self.app.t("log_dns_no_adapter"), "error")
                 elif ok:
                     self.status_lbl.configure(
                         text=self.app.t("widget_reset_done", adapter=adapter),
                         text_color=COL_SUCCESS,
                     )
-                    self.app.log(self.app.t("log_dns_reset"), "success")
                 else:
                     self.status_lbl.configure(
                         text=self.app.t("widget_dns_err", err=err),
                         text_color=COL_ERROR,
                     )
-                    self.app.log(self.app.t("log_dns_err", err=err), "error")
                 self.apply_btn.configure(state="normal")
                 self.reset_btn.configure(state="normal")
 
@@ -3233,7 +3292,10 @@ class WinExhaleApp(ctk.CTk):
                     timeout=600,
                 )
                 if timed_out:
-                    self.log(self.t("log_app_timeout", name=name), "error")
+                    self.log(self.t("log_app_timeout", name=name), "warn")
+                    if is_msi_service_running():
+                        self.log(self.t("log_apps_msi_abort"), "error")
+                        return
                 elif rc == 0:
                     self.log(self.t("log_app_ok", name=name), "success")
                 elif is_winget_already_installed(rc, output_lines):

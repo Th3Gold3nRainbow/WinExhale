@@ -1,3 +1,4 @@
+import ctypes
 import os
 import subprocess
 import sys
@@ -64,6 +65,7 @@ class _FakeApp:
     on_startup_toggle = app_main.WinExhaleApp.on_startup_toggle
     _task_startup_toggle = app_main.WinExhaleApp._task_startup_toggle
     _task_startup_refresh = app_main.WinExhaleApp._task_startup_refresh
+    _task_install_apps = app_main.WinExhaleApp._task_install_apps
     _on_lang_change = app_main.WinExhaleApp._on_lang_change
 
     def winfo_exists(self):
@@ -182,6 +184,98 @@ class TestDnsAdapterAndHelpers(unittest.TestCase):
         self.assertEqual(last_status["text_color"], app_main.COL_ERROR)
         self.assertEqual(last_status["text"], app.t("widget_no_adapter"))
 
+    def test_dns_widget_logs_result_from_worker_even_when_widget_closed(self):
+        # Case 1: _apply_best_async closed mid-flight -> failure still logged to app console, no UI update
+        app = _FakeApp(lang="en")
+        widget = object.__new__(app_main.DNSOptimizerWidget)
+        widget.app = app
+        widget._destroyed = False
+        widget.results = {"Cloudflare": 10.0}
+        widget.apply_btn = _DummyWidget()
+        widget.reset_btn = _DummyWidget()
+        widget.status_lbl = _DummyWidget()
+        widget.after_queue = []
+        widget.winfo_exists = lambda: not widget._destroyed
+        widget.after = lambda _ms, fn: widget.after_queue.append(fn)
+
+        entered = threading.Event()
+        release = threading.Event()
+        finished = threading.Event()
+
+        def slow_apply(_adapter, _p, _s):
+            entered.set()
+            release.wait(timeout=5)
+            return False, "Elevation failed"
+
+        orig_finish = app.finish_task_from_worker
+
+        def track_finish(log_done=True):
+            orig_finish(log_done=log_done)
+            finished.set()
+
+        app.finish_task_from_worker = track_finish
+
+        with mock.patch.object(app_main, "get_active_network_adapter", return_value="Wi-Fi"), \
+             mock.patch.object(app_main, "apply_dns_for_adapter", side_effect=slow_apply):
+            widget._apply_best_async()
+            self.assertTrue(entered.wait(timeout=3), "Worker did not start")
+            # Close the widget BEFORE the worker finishes
+            widget._destroyed = True
+            release.set()
+            self.assertTrue(finished.wait(timeout=3), "Worker did not finish")
+            app.drain_after()
+
+        self.assertEqual(widget.after_queue, [], "Destroyed widget must not schedule UI callbacks")
+        self.assertEqual(widget.status_lbl.config_calls, [], "Destroyed widget status label must not be updated")
+        self.assertTrue(
+            any("Elevation failed" in msg and lvl == "error" for msg, lvl in app.logs),
+            f"Expected DNS failure logged to console even after widget close, got: {app.logs}",
+        )
+
+        # Case 2: _reset_async closed mid-flight -> success still logged to app console
+        app2 = _FakeApp(lang="en")
+        widget2 = object.__new__(app_main.DNSOptimizerWidget)
+        widget2.app = app2
+        widget2._destroyed = False
+        widget2.apply_btn = _DummyWidget()
+        widget2.reset_btn = _DummyWidget()
+        widget2.status_lbl = _DummyWidget()
+        widget2.after_queue = []
+        widget2.winfo_exists = lambda: not widget2._destroyed
+        widget2.after = lambda _ms, fn: widget2.after_queue.append(fn)
+
+        entered2 = threading.Event()
+        release2 = threading.Event()
+        finished2 = threading.Event()
+
+        def slow_reset(_adapter):
+            entered2.set()
+            release2.wait(timeout=5)
+            return True, ""
+
+        orig_finish2 = app2.finish_task_from_worker
+
+        def track_finish2(log_done=True):
+            orig_finish2(log_done=log_done)
+            finished2.set()
+
+        app2.finish_task_from_worker = track_finish2
+
+        with mock.patch.object(app_main, "get_active_network_adapter", return_value="Wi-Fi"), \
+             mock.patch.object(app_main, "reset_dns_for_adapter", side_effect=slow_reset):
+            widget2._reset_async()
+            self.assertTrue(entered2.wait(timeout=3), "Reset worker did not start")
+            widget2._destroyed = True
+            release2.set()
+            self.assertTrue(finished2.wait(timeout=3), "Reset worker did not finish")
+            app2.drain_after()
+
+        self.assertEqual(widget2.after_queue, [])
+        self.assertTrue(
+            any(msg == app2.t("log_dns_reset") and lvl == "success" for msg, lvl in app2.logs),
+            f"Expected DNS reset success logged to console even after widget close, got: {app2.logs}",
+        )
+
 
 class TestSubprocessEncodingAndWinget(unittest.TestCase):
     def test_run_powershell_forces_utf8_and_devnull(self):
@@ -210,43 +304,119 @@ class TestSubprocessEncodingAndWinget(unittest.TestCase):
             self.assertEqual(kwargs["errors"], "replace")
             self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
 
-    def test_winget_hard_timeout_kills_hanging_process(self):
+    @staticmethod
+    def _is_pid_alive(pid):
+        """Return True if a Windows process with the given PID is still running."""
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+
+    def test_winget_hard_timeout_kills_parent_and_child_process_tree(self):
         real_popen = subprocess.Popen
         spawned = []
+        parent_code = (
+            "import subprocess, sys, time\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            "print(f'CHILD_PID:{child.pid}', flush=True)\n"
+            "time.sleep(30)\n"
+        )
 
-        def fake_popen(_cmd, **kwargs):
-            self.assertEqual(kwargs["encoding"], "utf-8")
-            self.assertEqual(kwargs["errors"], "replace")
-            self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
-            proc = real_popen(
-                [sys.executable, "-c", "import time; print('starting', flush=True); time.sleep(30)"],
-                stdout=kwargs["stdout"],
-                stderr=kwargs["stderr"],
-                stdin=kwargs["stdin"],
-                text=kwargs["text"],
-                encoding=kwargs["encoding"],
-                errors=kwargs["errors"],
-                bufsize=kwargs["bufsize"],
-                creationflags=kwargs["creationflags"],
-            )
-            spawned.append(proc)
-            return proc
+        taskkill_cmds = []
+
+        def fake_popen(cmd, **kwargs):
+            if cmd and cmd[0] == "winget.exe":
+                self.assertEqual(kwargs["encoding"], "utf-8")
+                self.assertEqual(kwargs["errors"], "replace")
+                self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+                proc = real_popen(
+                    [sys.executable, "-c", parent_code],
+                    stdout=kwargs["stdout"],
+                    stderr=kwargs["stderr"],
+                    stdin=kwargs["stdin"],
+                    text=kwargs["text"],
+                    encoding=kwargs["encoding"],
+                    errors=kwargs["errors"],
+                    bufsize=kwargs["bufsize"],
+                    creationflags=kwargs["creationflags"],
+                )
+                spawned.append(proc)
+                return proc
+            taskkill_cmds.append(cmd)
+            return real_popen(cmd, **kwargs)
 
         t0 = time.perf_counter()
-        with mock.patch.object(app_main.subprocess, "Popen", side_effect=fake_popen):
-            rc, timed_out, lines = app_main.run_winget_install("winget.exe", "Test.Pkg", timeout=0.4)
-        elapsed = time.perf_counter() - t0
+        child_pid = None
+        try:
+            with mock.patch.object(app_main.subprocess, "Popen", side_effect=fake_popen):
+                rc, timed_out, lines = app_main.run_winget_install("winget.exe", "Test.Pkg", timeout=0.8)
+            elapsed = time.perf_counter() - t0
 
-        self.assertTrue(timed_out)
-        self.assertEqual(rc, 124)
-        self.assertLess(elapsed, 5.0)
-        self.assertEqual(len(spawned), 1)
-        self.assertIsNotNone(spawned[0].poll(), "Hanging child process must have been killed")
+            self.assertTrue(timed_out)
+            self.assertEqual(rc, 124)
+            self.assertLess(elapsed, 6.0)
+            self.assertEqual(len(spawned), 1)
+            self.assertEqual(
+                taskkill_cmds,
+                [[app_main.system_exe("taskkill.exe"), "/PID", str(spawned[0].pid), "/T", "/F"]],
+            )
+            self.assertIsNotNone(spawned[0].poll(), "Parent process must be terminated")
+
+            pid_lines = [ln for ln in lines if ln.startswith("CHILD_PID:")]
+            self.assertTrue(pid_lines, f"Parent did not report child PID: {lines}")
+            child_pid = int(pid_lines[0].split(":", 1)[1])
+
+            # Give OS a tiny moment to finalize exit status after taskkill /T /F
+            deadline = time.time() + 2.0
+            while self._is_pid_alive(child_pid) and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(self._is_pid_alive(child_pid), f"Child process {child_pid} must be killed by taskkill /T /F")
+        finally:
+            if child_pid and self._is_pid_alive(child_pid):
+                app_main._kill_process_tree(child_pid)
+
+    def test_winget_timeout_aborts_queue_when_msi_service_running(self):
+        app = _FakeApp(lang="en")
+        selected = [
+            {"name": "AppOne", "id": "Vendor.AppOne"},
+            {"name": "AppTwo", "id": "Vendor.AppTwo"},
+        ]
+        with mock.patch.object(app_main, "resolve_winget", return_value=r"C:\Fake\winget.exe"), \
+             mock.patch.object(app_main, "run_winget_install", return_value=(124, True, [])) as m_install, \
+             mock.patch.object(app_main, "is_msi_service_running", return_value=True):
+            app._task_install_apps(selected)
+
+        # Must stop after AppOne and never start AppTwo
+        self.assertEqual(m_install.call_count, 1)
+        self.assertEqual(m_install.call_args[0][1], "Vendor.AppOne")
+        self.assertTrue(
+            any(msg == app.t("log_app_timeout", name="AppOne") and lvl == "warn" for msg, lvl in app.logs),
+            f"Expected timeout warning, got: {app.logs}",
+        )
+        self.assertTrue(
+            any(msg == app.t("log_apps_msi_abort") and lvl == "error" for msg, lvl in app.logs),
+            f"Expected MSI abort error, got: {app.logs}",
+        )
+        self.assertFalse(any(msg == app.t("log_apps_done") for msg, _ in app.logs))
 
     def test_winget_already_installed_detection(self):
         self.assertTrue(app_main.is_winget_already_installed(-1978335189, []))
         self.assertTrue(app_main.is_winget_already_installed(0x8A15002B, []))
         self.assertTrue(app_main.is_winget_already_installed(-1978335135, []))
+        self.assertTrue(app_main.is_winget_already_installed(0x8A150061, []))
+        # 0x8A15004A is APPINSTALLER_CLI_ERROR_INVALID_MSIEXEC_ARGUMENT -> must be treated as failure
+        self.assertNotIn(0x8A15004A, app_main._WINGET_ALREADY_INSTALLED_CODES)
+        self.assertFalse(app_main.is_winget_already_installed(0x8A15004A, []))
+        self.assertFalse(app_main.is_winget_already_installed(-1978335158, []))
         self.assertTrue(
             app_main.is_winget_already_installed(1, ["Found an existing package already installed."])
         )
