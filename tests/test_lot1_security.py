@@ -136,6 +136,77 @@ class TestJunctionAndCleaningSafety(unittest.TestCase):
             self.assertFalse(os.path.exists(old_file))
             self.assertTrue(os.path.isfile(recent_file))
 
+    def test_falsified_temp_env_is_ignored_and_witness_remains_intact(self):
+        with tempfile.TemporaryDirectory(prefix="winexhale_test_temp_env_") as root:
+            witness_dir = os.path.join(root, "witness_falsified_temp")
+            known_local = os.path.join(root, "known_local")
+            known_temp = os.path.join(known_local, "Temp")
+            mei_in_known = os.path.join(known_temp, "_MEI99991")
+            mei_in_witness = os.path.join(witness_dir, "_MEI88882")
+            custom_meipass = os.path.join(known_temp, "my_meipass")
+            fake_win = os.path.join(root, "fake_win")
+            os.makedirs(os.path.join(fake_win, "Temp"))
+            for d in (witness_dir, mei_in_known, mei_in_witness, custom_meipass):
+                os.makedirs(d)
+
+            witness_file = os.path.join(witness_dir, "keep_me.dat")
+            known_old = os.path.join(known_temp, "old_temp.tmp")
+            mei_file = os.path.join(mei_in_known, "runtime.dll")
+            meipass_file = os.path.join(custom_meipass, "asset.png")
+            for p, data in (
+                (witness_file, b"WITNESS_OLD" * 20),
+                (known_old, b"OLD_TMP" * 10),
+                (mei_file, b"MEI_DLL" * 10),
+                (meipass_file, b"MEIPASS" * 10),
+            ):
+                with open(p, "wb") as fh:
+                    fh.write(data)
+                _set_old_mtime(p, hours_ago=72)
+
+            env_patch = {"TEMP": witness_dir, "TMP": witness_dir, "TMPDIR": witness_dir}
+            with mock.patch.dict(os.environ, env_patch, clear=False), \
+                 mock.patch.object(app_main, "get_known_local_appdata", return_value=known_local), \
+                 mock.patch.object(app_main, "get_windows_dir", return_value=fake_win), \
+                 mock.patch.object(sys, "_MEIPASS", custom_meipass, create=True):
+                targets = app_main.get_junk_temp_targets(include_user=True, include_win=False)
+                self.assertEqual([os.path.normcase(t) for t in targets], [os.path.normcase(known_temp)])
+                self.assertNotIn(os.path.normcase(witness_dir), [os.path.normcase(t) for t in targets])
+
+                # _MEI* exclusion must still work even when TEMP points elsewhere
+                self.assertTrue(app_main._is_excluded_clean_dir(mei_in_witness))
+                self.assertTrue(app_main._is_excluded_clean_dir(mei_in_known))
+                self.assertTrue(app_main._is_excluded_clean_dir(custom_meipass))
+
+                for d in app_main.get_junk_temp_targets(include_user=True, include_win=True):
+                    app_main.clean_directory(d, min_age_seconds=app_main.TEMP_MIN_AGE_SECONDS, is_temp=True)
+
+            # Falsified TEMP witness folder and its old file must remain 100% intact
+            self.assertTrue(os.path.isfile(witness_file))
+            with open(witness_file, "rb") as fh:
+                self.assertEqual(fh.read(), b"WITNESS_OLD" * 20)
+            # _MEI* and sys._MEIPASS inside known_temp must remain intact
+            self.assertTrue(os.path.isfile(mei_file))
+            self.assertTrue(os.path.isfile(meipass_file))
+            # Only the eligible old file inside known_temp was removed
+            self.assertFalse(os.path.exists(known_old))
+
+            # If known LocalAppData is unavailable, nothing is returned or cleaned
+            with mock.patch.dict(os.environ, env_patch, clear=False), \
+                 mock.patch.object(app_main, "get_known_local_appdata", return_value=None):
+                self.assertIsNone(app_main.get_user_temp_dir())
+                self.assertEqual(app_main.get_junk_temp_targets(include_user=True, include_win=False), [])
+
+            self.assertTrue(os.path.isfile(witness_file))
+
+    def test_no_gettempdir_target_in_clean_or_scan(self):
+        with open(os.path.join(REPO_ROOT, "main.py"), "r", encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        forbidden_funcs = {"_task_clean", "_scan_worker", "_clean_worker", "get_junk_temp_targets", "get_user_temp_dir"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name in forbidden_funcs:
+                src = ast.unparse(node)
+                self.assertNotIn("gettempdir", src, f"{node.name} must not use tempfile.gettempdir()")
+
 
 class TestSystemExeAndWingetResolution(unittest.TestCase):
     def test_get_windows_dir_and_system_exe_ignore_falsified_systemroot(self):

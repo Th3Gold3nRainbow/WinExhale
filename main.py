@@ -1011,7 +1011,14 @@ def _is_reparse_or_link(st):
 
 def _temp_dir_norms():
     norms = set()
-    for raw in (tempfile.gettempdir(), os.environ.get("TEMP"), os.environ.get("TMP")):
+    candidates = [
+        get_user_temp_dir(),
+        tempfile.gettempdir(),
+        os.environ.get("TEMP"),
+        os.environ.get("TMP"),
+        os.environ.get("TMPDIR"),
+    ]
+    for raw in candidates:
         if raw:
             try:
                 norms.add(os.path.normcase(os.path.abspath(raw)))
@@ -1019,6 +1026,31 @@ def _temp_dir_norms():
             except OSError:
                 pass
     return norms
+
+
+def get_user_temp_dir():
+    """Return <KnownLocalAppData>\\Temp via SHGetKnownFolderPath, or None if unavailable."""
+    local_appdata = get_known_local_appdata()
+    if not local_appdata:
+        return None
+    return os.path.join(local_appdata, "Temp")
+
+
+def get_junk_temp_targets(include_user=True, include_win=True):
+    """Return trusted temporary directories for scan/clean (never TEMP/TMP/TMPDIR env vars)."""
+    targets = []
+    if include_user:
+        user_temp = get_user_temp_dir()
+        if user_temp and os.path.isdir(user_temp):
+            targets.append(user_temp)
+    if include_win:
+        try:
+            win_temp = os.path.join(get_windows_dir(), "Temp")
+        except OSError:
+            win_temp = None
+        if win_temp and os.path.isdir(win_temp):
+            targets.append(win_temp)
+    return targets
 
 
 def _is_excluded_clean_dir(path, temp_norms=None, is_temp_root=False):
@@ -1586,8 +1618,7 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _scan_worker(self):
         total = 0
-        temp_dirs = [tempfile.gettempdir(), os.path.join(get_windows_dir(), "Temp")]
-        for d in temp_dirs:
+        for d in get_junk_temp_targets(include_user=True, include_win=True):
             total += scan_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
         for d in (shader_cache_dirs() or []):
             total += scan_directory(d, min_age_seconds=0, is_temp=False)
@@ -1606,8 +1637,7 @@ class JunkCleanerWidget(ctk.CTkToplevel):
 
     def _clean_worker(self):
         freed = 0
-        temp_dirs = [tempfile.gettempdir(), os.path.join(get_windows_dir(), "Temp")]
-        for d in temp_dirs:
+        for d in get_junk_temp_targets(include_user=True, include_win=True):
             f, _, _ = clean_directory(d, min_age_seconds=TEMP_MIN_AGE_SECONDS, is_temp=True)
             freed += f
         for d in (shader_cache_dirs() or []):
@@ -2845,11 +2875,13 @@ class WinExhaleApp(ctk.CTk):
 
         groups = []
         if "user_temp" in keys:
-            groups.append(("clean_user_temp", [tempfile.gettempdir()], TEMP_MIN_AGE_SECONDS, True))
+            user_dirs = get_junk_temp_targets(include_user=True, include_win=False)
+            if user_dirs:
+                groups.append(("clean_user_temp", user_dirs, TEMP_MIN_AGE_SECONDS, True))
         if "win_temp" in keys:
-            groups.append(("clean_win_temp",
-                           [os.path.join(get_windows_dir(), "Temp")],
-                           TEMP_MIN_AGE_SECONDS, True))
+            win_dirs = get_junk_temp_targets(include_user=False, include_win=True)
+            if win_dirs:
+                groups.append(("clean_win_temp", win_dirs, TEMP_MIN_AGE_SECONDS, True))
         if "shader" in keys:
             dirs = shader_cache_dirs()
             if dirs:
