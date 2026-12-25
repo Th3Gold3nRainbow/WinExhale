@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://th3gold3nrainbow.github.io/WinExhale/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://th3gold3nrainbow.github.io/WinExhale/docs/images/overview_annotated.png</image:loc>
+      <image:title>WinExhale v2.0 Interface Architecture and Safety Overview</image:title>
+      <image:caption>Native Rust and Tauri 2 Windows 10/11 debloater, privacy engine, and performance suite with OLED Crimson Blue UI.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://th3gold3nrainbow.github.io/WinExhale/docs/images/privacy_reversibility.png</image:loc>
+      <image:title>WinExhale v2.0 Privacy Engine and Reversible Backup Restore</image:title>
+      <image:caption>Atomic per-SID backup to ProgramData and one-click exact restoration of Windows registry keys and services.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://th3gold3nrainbow.github.io/WinExhale/docs/images/dns_and_widgets.png</image:loc>
+      <image:title>WinExhale v2.0 DNS Latency Benchmark and Floating Desktop Widgets</image:title>
+      <image:caption>3-pass TCP port 53 DNS latency benchmark with detached always-on-top DNS Optimizer and Junk Cleaner overlays.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://th3gold3nrainbow.github.io/WinExhale/docs/images/cleaner_and_apps.png</image:loc>
+      <image:title>WinExhale v2.0 Safe Deep Junk Cleaner and Winget App Installer</image:title>
+      <image:caption>Junction-safe temporary file cleanup older than 24 hours, GPU shader cache flush, and Winget multi-app installer.</image:caption>
+    </image:image>
+  </url>
+</urlset>

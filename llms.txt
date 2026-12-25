@@ -1,0 +1,36 @@
+# WinExhale
+
+> WinExhale v2.0 is a free, open-source (MIT) native Rust + Tauri 2 Windows 10/11 debloater, reversible privacy engine, DNS latency benchmarker, startup manager, Winget app installer, and hardened deep junk cleaner with a GPU-accelerated OLED Crimson Blue interface and detachable floating widgets.
+
+## Official Links
+
+- [Homepage](https://th3gold3nrainbow.github.io/WinExhale/): Official WinExhale v2.0 overview, screenshots, and quick download page.
+- [GitHub Repository](https://github.com/Th3Gold3nRainbow/WinExhale): Full auditable Rust + Tauri 2 source code and documentation.
+- [Latest Release (v2.0.0)](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest): Prebuilt Windows x64 Portable EXE (`WinExhale_v2.0.0_Portable.exe`), Inno Setup installer (`WinExhale_v2.0.0_Setup.exe`), and verified `SHA256SUMS.txt`.
+- [Issue Tracker](https://github.com/Th3Gold3nRainbow/WinExhale/issues): Bug reports and feature requests.
+
+## Core Modules
+
+- **UWP Debloater**: Clean batch removal of 21 preinstalled Windows UWP apps via `Remove-AppxPackage` with explicit confirmation.
+- **Privacy & Telemetry**: Reversible controls for `DiagTrack`, `dmwappushservice`, Advertising ID, Windows Error Reporting (WER), Cortana/cloud search, and telemetry policies.
+- **Performance**: Native Win32 Service Control Manager (SCM) toggles for `SysMain` and `WSearch` plus High Performance / Balanced power plan switching.
+- **Windows Annoyances**: Disables Sticky Keys prompt, Start Menu Bing web search (with Explorer restart confirmation), lock-screen tips, taskbar widgets (`TaskbarDa` with Windows 11 protection detection), and shows hidden files and extensions.
+- **DNS Optimizer & Floating Widget**: Default-route network adapter detection, 3-pass TCP port 53 latency benchmark (with ICMP fallback) across Cloudflare, Google, Quad9, and AdGuard, one-click DHCP reset, and a detachable always-on-top overlay.
+- **App Installer (Winget)**: Installs 15 curated apps across 5 categories using `LocalAppData\Microsoft\WindowsApps\winget.exe` with live UTF-8 streaming and Win32 Job Object process-tree timeout protection.
+- **Safe Startup Manager**: Non-destructive enable/disable for HKCU, HKLM, and Startup folder entries with full rollback and reparse-point checks.
+- **Hardened Deep Junk Cleaner & Floating Widget**: Cleans user temp and Windows temp files unmodified for >24 hours (resolved via Win32 KnownFolders, skipping NTFS junctions/symlinks), DirectX/GPU shader caches, and DNS cache.
+
+## Security & Reversibility Architecture
+
+- **Atomic Per-SID Backups**: Every modified registry value (isolated per user SID), Windows service state, and active power plan GUID is saved to `%ProgramData%\WinExhale\backup.json` inside an Administrators-only ACL directory before changes are written.
+- **Strict Restore Allowlist**: Restoration validates keys, services, and types against a built-in allowlist and deletes values that did not exist previously.
+- **Verified System Restore Point**: Dedicated one-click button in the header verified via `Get-ComputerRestorePoint` `SequenceNumber`.
+- **Zero Self-Extraction**: Single native PE executable with embedded VersionInfo, multi-resolution icon, and UAC `requireAdministrator` manifest in release builds.
+- **Backward Compatibility**: 100% compatible with WinExhale v1.3.1 backup files (`backup.json`, `StartupBackup`, `config.json`).
+
+## Technical Stack & Requirements
+
+- **OS**: Windows 10 (1809+) or Windows 11 (64-bit) with WebView2 Runtime.
+- **Backend**: Rust 2021 (`winexhale-core` with direct `windows-sys` Win32 bindings).
+- **Frontend**: Tauri 2 + zero-bundler vanilla ES modules (English & French localization).
+- **License**: MIT License.

@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Disallow internal source directories from search indexing on GitHub Pages
+Disallow: /crates/
+Disallow: /src-tauri/src/
+Disallow: /dist/
+
+# Sitemap & LLM discovery
+Sitemap: https://th3gold3nrainbow.github.io/WinExhale/sitemap.xml
+# LLMs.txt: https://th3gold3nrainbow.github.io/WinExhale/llms.txt

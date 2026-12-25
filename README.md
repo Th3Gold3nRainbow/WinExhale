@@ -10,6 +10,7 @@
 [![Version](https://img.shields.io/badge/Version-v2.0.0-F43F5E?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale/releases)
 [![Built With](https://img.shields.io/badge/Engine-Rust%20%2B%20Tauri%202-7C3AED?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-2563EB?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Th3Gold3nRainbow/WinExhale)
+[![Downloads](https://img.shields.io/github/downloads/Th3Gold3nRainbow/WinExhale/total?style=for-the-badge&color=8B5CF6&logo=github)](https://github.com/Th3Gold3nRainbow/WinExhale/releases)
 [![Tests](https://img.shields.io/badge/Tests-34%2F34%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white)](#testing--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
 
