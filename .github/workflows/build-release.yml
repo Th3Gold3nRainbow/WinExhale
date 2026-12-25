@@ -2,22 +2,60 @@ name: Build & Release WinExhale
 
 on:
   push:
+    branches:
+      - "main"
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - "main"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g., v1.1.0)"
+        description: "Release tag (e.g., v1.3.1; leave blank to use v<APP_VERSION>)"
         required: false
-        default: "v1.1.0"
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  test:
+    name: Lint & Unit Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Run pyflakes
+        run: |
+          python -m pyflakes main.py tests
+
+      - name: Run Unit Tests
+        run: |
+          python -m unittest discover -s tests -v
+
   build:
     name: Build Standalone EXE & Setup Installer
+    needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Repository
@@ -30,11 +68,53 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
 
       - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Resolve Version & Release Tag
+        id: meta
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          $mainSrc = Get-Content -Raw -Encoding utf8 main.py
+          if ($mainSrc -notmatch '(?m)^APP_VERSION\s*=\s*"([^"]+)"') {
+            throw "APP_VERSION not found in main.py"
+          }
+          $ver = $Matches[1]
+
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            $tag = if ($env:INPUT_TAG_NAME -and $env:INPUT_TAG_NAME.Trim()) {
+              $env:INPUT_TAG_NAME.Trim()
+            } else {
+              "v$ver"
+            }
+          } else {
+            $tag = $env:REF_NAME
+          }
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved APP_VERSION=$ver, release_tag=$tag"
+
+      - name: Verify Bundled Assets & Spec
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "winexhale_theme.json")) {
+            throw "Missing winexhale_theme.json"
+          }
+          $spec = Get-Content -Raw -Encoding utf8 WinExhale.spec
+          if ($spec -notmatch "winexhale_theme\.json") {
+            throw "WinExhale.spec does not bundle winexhale_theme.json"
+          }
 
       - name: Generate Application Icons & Assets
         run: |
@@ -42,58 +122,71 @@ jobs:
 
       - name: Build Standalone Executable (PyInstaller)
         run: |
-          pyinstaller --noconsole --onefile --uac-admin --icon=app_icon.ico --add-data="app_logo.png;." --add-data="app_icon.ico;." --name="WinExhale_v1.3.0_Portable" main.py
+          pyinstaller WinExhale.spec --noconfirm --clean
 
       - name: Install Inno Setup
         run: |
           choco install innosetup --no-progress
 
       - name: Compile Setup Installer (Inno Setup)
-        run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-
-      - name: Verify PyInstaller output
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if (-Not (Test-Path "dist\WinExhale_v1.3.0_Portable.exe")) {
-            Write-Error "Expected build output missing. dist/ contents:"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:APP_VERSION" installer.iss
+
+      - name: Verify Build Artifacts & Generate SHA-256 Checksums
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $portable = "dist\WinExhale_v$($env:APP_VERSION)_Portable.exe"
+          $setup = "installer_output\WinExhale_v$($env:APP_VERSION)_Setup.exe"
+
+          if (-not (Test-Path $portable)) {
+            Write-Error "Missing expected portable executable: $portable"
             Get-ChildItem dist -ErrorAction SilentlyContinue
             exit 1
           }
-          Write-Host "PyInstaller output verified: dist\WinExhale_v1.3.0_Portable.exe"
+          if (-not (Test-Path $setup)) {
+            Write-Error "Missing expected setup installer: $setup"
+            Get-ChildItem installer_output -ErrorAction SilentlyContinue
+            exit 1
+          }
 
-      - name: Verify Build Artifacts
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "dist\WinExhale_v1.3.0_Portable.exe")) {
-            throw "Error: dist\WinExhale_v1.3.0_Portable.exe was not created!"
+          $lines = @()
+          foreach ($file in @($portable, $setup)) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $file
+            $lines += "$hash  $name"
           }
-          if (-not (Test-Path "installer_output\WinExhale_v1.3.0_Setup_Installer.exe")) {
-            throw "Error: installer_output\WinExhale_v1.3.0_Setup_Installer.exe was not created!"
-          }
-          Write-Host "All release binaries successfully built!"
-          Get-ChildItem -Path dist, installer_output -Filter *.exe | Select-Object Name, Length
+          $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding ascii
+          Write-Host "Generated SHA256SUMS.txt:"
+          Get-Content "SHA256SUMS.txt"
+          Get-ChildItem -Path $portable, $setup | Select-Object Name, Length
 
       - name: Upload Artifacts (Action Run)
         uses: actions/upload-artifact@v4
         with:
-          name: WinExhale-Binaries
+          name: WinExhale-v${{ steps.meta.outputs.version }}-Binaries
           path: |
-            dist/WinExhale_v1.3.0_Portable.exe
-            installer_output/WinExhale_v1.3.0_Setup_Installer.exe
+            dist/WinExhale_v${{ steps.meta.outputs.version }}_Portable.exe
+            installer_output/WinExhale_v${{ steps.meta.outputs.version }}_Setup.exe
+            SHA256SUMS.txt
           if-no-files-found: error
 
       - name: Create GitHub Release & Upload Assets
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: ${{ github.ref_name || github.event.inputs.tag_name }}
-          name: WinExhale ${{ github.ref_name || github.event.inputs.tag_name }}
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: WinExhale ${{ steps.meta.outputs.release_tag }}
           generate_release_notes: true
           draft: false
           prerelease: false
           files: |
-            dist/WinExhale_v1.3.0_Portable.exe
-            installer_output/WinExhale_v1.3.0_Setup_Installer.exe
+            dist/WinExhale_v${{ steps.meta.outputs.version }}_Portable.exe
+            installer_output/WinExhale_v${{ steps.meta.outputs.version }}_Setup.exe
+            SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

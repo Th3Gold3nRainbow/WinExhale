@@ -1,0 +1,3 @@
+# Build, packaging & CI lint dependencies (pinned)
+pyinstaller==6.22.3
+pyflakes==4.1.0

@@ -1,8 +1,4 @@
-# Core GUI & Engine
-customtkinter>=5.2.2
-pillow>=10.2.0
-pywin32>=306
-pywinstyles>=1.8
-
-# Packaging & Build
-pyinstaller>=6.4.0
+# Runtime dependencies (pinned)
+customtkinter==6.0.0
+pillow==12.3.0
+pywinstyles==1.8

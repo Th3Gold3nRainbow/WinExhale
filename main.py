@@ -16,11 +16,10 @@ Features
       8. Deep Junk & Cache Cleaner
   * Timestamped live console, all system work in background threads
 
-Runtime requirements:  pip install customtkinter pillow pywin32
+Runtime requirements:  pip install -r requirements.txt
 """
 
 import ctypes
-from ctypes import wintypes
 import errno
 import json
 import os
@@ -624,7 +623,6 @@ TRANSLATIONS = {
         "clean_shader": "shader caches",
 
         # Startup Tab
-        "tab_startup": "Startup",
         "startup_desc": "Manage the programs that start automatically with Windows. Disabling an item moves it to a "
                         "safe backup (the Run\\WinExhale_Disabled registry subkey, or the WinExhale backup folder) "
                         "so it can always be re-enabled.",
@@ -825,7 +823,6 @@ TRANSLATIONS = {
         "clean_shader": "caches de shaders",
 
         # Startup Tab
-        "tab_startup": "Démarrage",
         "startup_desc": "Gérez les programmes lancés automatiquement avec Windows. La désactivation déplace "
                         "l'élément vers une sauvegarde sûre (sous-clé de registre Run\\WinExhale_Disabled ou "
                         "dossier de sauvegarde WinExhale) pour pouvoir le réactiver à tout moment.",

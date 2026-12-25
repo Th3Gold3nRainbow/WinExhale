@@ -343,7 +343,7 @@
           <span class="badge-new">detachable</span>
         </div>
         <h3>DNS Optimizer</h3>
-        <p>Benchmarks Cloudflare, Google, Quad9, and AdGuard live, then applies the fastest resolver automatically. Pop it out into a small floating widget to keep latency in view while you work.</p>
+        <p>Measures TCP port 53 connection latency (with ICMP ping fallback) to Cloudflare, Google, Quad9, and AdGuard live, then lets you apply your chosen resolver in one click. Pop it out into a small floating widget to keep latency in view while you work.</p>
       </div>
       <div class="module">
         <div class="module-id">06</div>
@@ -361,7 +361,7 @@
           <span class="badge-new">detachable</span>
         </div>
         <h3>Deep Junk &amp; Cache Cleaner</h3>
-        <p>Clears temp files, DNS cache, and GPU shader cache, with a live counter of space freed. Also available as a floating widget you can leave open on the desktop.</p>
+        <p>Removes temp files older than 24 hours (skipping locked files and junctions), flushes the DNS cache, and clears GPU shader caches, with a live counter of space freed. Also available as a floating widget you can leave open on the desktop.</p>
       </div>
       <div class="module">
         <div class="module-id">09</div>
@@ -373,7 +373,7 @@
 
   <section class="wrap">
     <div class="safety" style="border-left-color:var(--cyan);">
-      <h3>New — detach any module into a floating widget</h3>
+      <h3>Detachable floating widgets for Junk Cleaner &amp; DNS Optimizer</h3>
       <p>The Junk Cleaner and DNS Optimizer can now pop out of the main console into small, always-on-top panels you can leave running on the desktop. Drag them anywhere, watch cache get reclaimed or DNS latency update live, and close them back into the main window whenever you're done — the rest of WinExhale keeps running underneath.</p>
     </div>
   </section>
@@ -392,7 +392,7 @@
   <section class="wrap">
     <div class="safety">
       <h3>Nothing changes without a safety net</h3>
-      <p>WinExhale creates a System Restore Point before batch operations and keeps non-destructive backups of every startup item it touches. Toggling something off keeps the original entry intact — turning it back on restores it exactly as it was. Review any tweak before you apply it; nothing runs automatically.</p>
+      <p>WinExhale provides a one-click <strong>Create Restore Point</strong> button in the header, saves original registry values, service states, and power plans to <code>%ProgramData%\WinExhale\backup.json</code> before modifying them, and keeps non-destructive backups of startup items it disables. UWP app removals are not backed up automatically, so create a restore point first. Review any tweak before you apply it; nothing runs automatically.</p>
     </div>
   </section>
 
@@ -415,7 +415,7 @@ cd WinExhale</code>
         <div>
           <h4>Install dependencies</h4>
           <code>python -m pip install --upgrade pip
-pip install -r requirements.txt</code>
+pip install -r requirements.txt -r requirements-build.txt</code>
         </div>
       </div>
       <div class="step">
@@ -436,14 +436,16 @@ pip install -r requirements.txt</code>
         <div class="step-num"></div>
         <div>
           <h4>Compile a standalone executable</h4>
-          <code>pyinstaller WinExhale.spec --noconfirm --clean</code>
+          <code>pyinstaller WinExhale.spec --noconfirm --clean
+# Output: dist\WinExhale_v1.3.1_Portable.exe</code>
         </div>
       </div>
       <div class="step">
         <div class="step-num"></div>
         <div>
           <h4>Optional — build the Inno Setup installer</h4>
-          <code>ISCC.exe installer.iss</code>
+          <code>&amp; "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+# Output: installer_output\WinExhale_v1.3.1_Setup.exe</code>
         </div>
       </div>
     </div>

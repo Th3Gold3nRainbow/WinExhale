@@ -53,7 +53,7 @@ WinExhale v1.3.1 brings visual refinement and major stability enhancements to de
 
 Built with Python and a sleek dark CustomTkinter interface, WinExhale gives power users, gamers, and privacy advocates full control over their Windows 10 & 11 environments without confusing scripts or opaque registry cleaners.
 
-> 🛡️ **Safety-First Philosophy**: WinExhale features built-in **System Restore Point** integration and non-destructive backups for all startup items and settings before any modification is made.
+> 🛡️ **Safety-First Philosophy**: WinExhale includes a dedicated one-click **Create Restore Point** button in the header, backs up modified registry values, services, and power plans to `%ProgramData%\WinExhale\backup.json` before applying tweaks, and stores disabled startup items non-destructively so they can be restored. *(UWP app removals are not backed up automatically — create a restore point before removing apps.)*
 
 ---
 
@@ -71,7 +71,7 @@ Built with Python and a sleek dark CustomTkinter interface, WinExhale gives powe
 ### ⚡ 3. Performance & Game Mode
 - 🎮 **High-Performance Power Optimization**: Automatically enable ultra-low latency power plans tuned for gaming and heavy workloads.
 - 🏎️ **Service Streamlining**: Toggle SysMain (Superfetch) and indexing services for responsiveness on SSDs/NVMe drives.
-- 🔄 **One-Click Restore**: Easily revert to Windows default performance profiles at any time.
+- 🔄 **One-Click Restore**: Restores your saved original settings (or Windows defaults after confirmation if no backup exists) at any time.
 
 ### 🛡️ 4. Windows Annoyances (QoL Tweaks)
 - 🚫 **Disable Sticky Keys Prompt**: Permanently disables the intrusive Shift 5x popup in games (`Flags = 506`).
@@ -81,7 +81,7 @@ Built with Python and a sleek dark CustomTkinter interface, WinExhale gives powe
 - 📁 **Show File Extensions & Hidden Files**: Automatically enables full file extensions and hidden items in File Explorer.
 
 ### 🌐 5. DNS Optimizer & Live Latency Benchmark
-- ⏱️ **Live Resolver Benchmarking**: Pings top DNS providers (Cloudflare, Google, Quad9, AdGuard) with real-time color badges (Green < 20ms, Yellow < 50ms, Red > 50ms).
+- ⏱️ **Live Resolver Benchmarking**: Measures TCP port 53 connection latency (with ICMP ping fallback) to top DNS providers (Cloudflare, Google, Quad9, AdGuard) with real-time color badges (Green < 20ms, Yellow < 50ms, Red > 50ms).
 - 🔄 **Dynamic Adapter Switching**: Identifies active network interfaces and applies optimal DNS settings via PowerShell.
 - 🔁 **DHCP One-Click Reset**: Instant rollback to automatic DNS with automatic resolver cache flush (`ipconfig /flushdns`).
 - 🪟 **Detachable Floating Mini-Widget**: Benchmark and switch DNS providers directly from a floating, always-on-top desktop overlay without opening the main window.
@@ -95,7 +95,7 @@ Built with Python and a sleek dark CustomTkinter interface, WinExhale gives powe
 - 🛡️ **Non-Destructive Toggle**: Disabling an item preserves the full path in registry backups (`Run\WinExhale_Disabled`) and file backups in `%APPDATA%\WinExhale\StartupBackup`. Toggling back immediately restores the exact original entry.
 
 ### 🧹 8. Deep Junk & Cache Cleaner
-- 💾 **System Temp Cleanup**: Purges locked and stale `%TEMP%`, `C:\Windows\Temp`, and log dumps.
+- 💾 **System Temp Cleanup**: Safely removes user temp (`%LOCALAPPDATA%\Temp`) and `C:\Windows\Temp` files unmodified for more than 24 hours, skipping locked files, junctions/symlinks, and active PyInstaller folders.
 - 🌐 **DNS & Network Flush**: Clears local resolver caches to resolve connectivity hiccups.
 - 🎮 **Shader & GPU Cache Refresh**: Flushes obsolete DirectX/GPU shader caches for stutter-free gaming.
 - 📊 **Real-Time Savings Counter**: Displays exact freed disk space live.
@@ -122,11 +122,11 @@ Built with Python and a sleek dark CustomTkinter interface, WinExhale gives powe
 ### Option A: Setup Installer (Recommended)
 Download the latest multi-language installer wizard with desktop shortcuts and automatic uninstaller:
 1. Go to the [**Latest GitHub Release (v1.3.1)**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
-2. Download `WinExhale_v1.3.1_Setup.exe` (or `WinExhale_Setup.exe`).
+2. Download `WinExhale_v1.3.1_Setup.exe` (and optionally verify its checksum against `SHA256SUMS.txt`).
 3. Run the installer and follow the setup wizard.
 
 ### Option B: Standalone Portable EXE
-1. Download `WinExhale_v1.3.1_Portable.exe` (or `WinExhale.exe`) directly from the [**Releases Page**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest).
+1. Download `WinExhale_v1.3.1_Portable.exe` directly from the [**Releases Page**](https://github.com/Th3Gold3nRainbow/WinExhale/releases/latest) (and optionally verify its checksum against `SHA256SUMS.txt`).
 2. Run anywhere (USB drive, Desktop). Requires Administrator elevation (UAC prompt).
 
 ---
@@ -140,7 +140,7 @@ Download the latest multi-language installer wizard with desktop shortcuts and a
 
 ### 1. Clone the Repository
 ```powershell
-git clone https://github.com/yourusername/WinExhale.git
+git clone https://github.com/Th3Gold3nRainbow/WinExhale.git
 cd WinExhale
 ```
 
@@ -148,6 +148,8 @@ cd WinExhale
 ```powershell
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+# Optional — required for packaging (PyInstaller) and linting (pyflakes):
+pip install -r requirements-build.txt
 ```
 
 ### 3. Generate Assets (Icons & Logo)
@@ -164,14 +166,14 @@ python main.py
 ```powershell
 pyinstaller WinExhale.spec --noconfirm --clean
 ```
-The executable will be located in `dist\WinExhale.exe`.
+The executable will be located in `dist\WinExhale_v1.3.1_Portable.exe` (version read from `APP_VERSION` in `main.py`).
 
 ### 6. (Optional) Build Inno Setup Installer
 Download and install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
 ```
-Output: `installer_output\WinExhale_Setup.exe`.
+Output: `installer_output\WinExhale_v1.3.1_Setup.exe`.
 
 ---
 
